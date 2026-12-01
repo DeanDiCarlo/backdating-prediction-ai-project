@@ -149,6 +149,26 @@ def benchmark(args):
             "corpus_sha256": spec["corpus_sha256"], "models": ranks.get("revisions", {}),
             "libraries": ranks.get("versions", {}), "generation": generation})
 
+def portfolio(args):
+    from finsight import experiment, filing_signal
+    from finsight.benchmark import read
+
+    stage, output, source = args.stage, args.output, args.input
+    if stage == "signal-prepare":
+        filing_signal.prepare(output, source, experiment.inputs())
+    elif stage == "signal-generate":
+        if read(output / "retrieval.json")["records"]:
+            generate.run(output, args.binary.resolve(), args.model.resolve(),
+                         windows=args.windows_cuda, smoke_test=False)
+    elif stage == "signal-publish":
+        if output.exists():
+            raise ValueError("Choose a new signal output path")
+        retrieval.write_json(output, filing_signal.assemble(source))
+    elif stage == "freeze":
+        experiment.freeze(output, args.prices, source)
+    elif stage == "evaluate":
+        experiment.evaluate(output, args.prices, source)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     command = parser.add_subparsers(dest="command", required=True)
@@ -170,9 +190,22 @@ def main():
     cohort.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
     cohort.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
     cohort.add_argument("--windows-cuda", action="store_true")
+    pilot = command.add_parser("portfolio")
+    pilot.add_argument("stage", choices=["signal-prepare", "signal-generate", "signal-publish", "freeze", "evaluate"])
+    pilot.add_argument("--output", required=True, type=Path)
+    pilot.add_argument("--input", type=Path)
+    pilot.add_argument("--prices", type=Path)
+    pilot.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
+    pilot.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    pilot.add_argument("--windows-cuda", action="store_true")
     args = parser.parse_args()
+    if args.command == "portfolio":
+        if args.stage != "signal-generate" and args.input is None:
+            pilot.error("--input is required for this stage")
+        if args.stage in {"freeze", "evaluate"} and args.prices is None:
+            pilot.error("--prices is required for this stage")
     try:
-        {"demo": demo, "benchmark": benchmark}[args.command](args)
+        {"demo": demo, "benchmark": benchmark, "portfolio": portfolio}[args.command](args)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
 
