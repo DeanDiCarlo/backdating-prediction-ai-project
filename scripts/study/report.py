@@ -16,7 +16,7 @@ NAMES = {"bm25": "BM25", "minilm": "MiniLM", "fusion": "Rank fusion", "rerank": 
 SECOND_REVIEW = {"S02", "S05", "C02", "C05", "N01", "N05"}
 
 
-def make_review(root, cases, passages, responses):
+def make_review(root, cases, passages, responses, *, secondary=SECOND_REVIEW):
     packets, key = {}, {}
     for pair, response in responses.items():
         case_id, method = pair
@@ -35,7 +35,7 @@ def make_review(root, cases, passages, responses):
     write_json(root / "review-packets.json", dict(sorted(packets.items())))
     write_json(root / "review-method-key.json", key)
     for filename, selected in [
-        ("review-primary.csv", set(cases)), ("review-secondary.csv", SECOND_REVIEW),
+        ("review-primary.csv", set(cases)), ("review-secondary.csv", secondary),
     ]:
         path = root / filename
         packet_ids = [pid for pid in sorted(packets) if packets[pid]["case"] in selected]
@@ -83,7 +83,11 @@ def human_scores(root, key, cases, packets):
                               "supported_claims": sum(v["supported"] for v in selected),
                               "total_claims": sum(v["total"] for v in selected)}
     return {"primary_reviewed": len(reviews["primary"]), "secondary_reviewed": len(reviews["secondary"]),
-            "double_reviewed": len(overlap), "disagreements": disagreements, "by_method": per_method}
+            "double_reviewed": len(overlap), "disagreements": disagreements,
+            "disagreement_details": [{"packet_id": pid, "primary": reviews["primary"][pid],
+                                      "secondary": reviews["secondary"][pid]} for pid in sorted(overlap)
+                                     if reviews["primary"][pid] != reviews["secondary"][pid]],
+            "by_method": per_method}
 
 
 def svg_chart(root, score):
