@@ -209,22 +209,32 @@ def retrieve(root):
     embedder = SentenceTransformer(str(snapshots[MODEL]), device="cpu", local_files_only=True)
     reranker = CrossEncoder(str(snapshots[RERANKER]), device="cpu", local_files_only=True)
     initial = perf_counter()
-    vectors = embedder.encode([chunk["text"] for chunk in chunks], normalize_embeddings=True)
+    legacy = all("ticker" not in case for case in spec["cases"])
+    vectors = embedder.encode([chunk["text"] for chunk in chunks], normalize_embeddings=True) if legacy else None
+    candidate_vectors = {}
     index_seconds = perf_counter() - initial
     positions = {chunk["id"]: i for i, chunk in enumerate(chunks)}
     records = []
     for case in spec["cases"]:
+        if case.get("status") == "blocked":
+            continue
         cutoff = datetime.fromisoformat(case["cutoff"])
         candidates = candidate_passages(chunks, case.get("ticker", "NVDA"), cutoff, lookback=bool(case.get("ticker")))
         indices = [positions[chunk["id"]] for chunk in candidates]
         by_id = {chunk["id"]: chunk for chunk in candidates}
+        if len(candidates) < 5:
+            raise ValueError(f"{case['id']} has fewer than five eligible passages")
+        key = tuple(by_id)
+        if vectors is None and key not in candidate_vectors:
+            candidate_vectors[key] = embedder.encode([p["text"] for p in candidates], normalize_embeddings=True)
         query = case["question"]
         start = perf_counter()
         bm25 = [chunk["id"] for chunk in keyword_search(candidates, query, 20)]
         keyword_seconds = perf_counter() - start
         start = perf_counter()
         query_vec = embedder.encode(query, normalize_embeddings=True)
-        similarities = np.asarray(vectors[indices]) @ query_vec
+        eligible_vectors = vectors[indices] if vectors is not None else candidate_vectors[key]
+        similarities = np.asarray(eligible_vectors) @ query_vec
         dense = sorted(zip(similarities, by_id), key=lambda row: (-row[0], row[1]))
         dense_ids = [cid for _, cid in dense[:20]]
         dense_seconds = perf_counter() - start
@@ -246,7 +256,7 @@ def retrieve(root):
             groups = case["gold_groups"]
             covered = sum(any(span["id"] in top for span in group) for group in groups)
             records.append({"case": case["id"], "method": method, "ranked": ranking, "top5": top,
-                            "eligible_count": len(indices), "seconds": elapsed,
+                            "eligible_count": len(indices), "candidate_sha256": hashlib.sha256("\n".join(by_id).encode()).hexdigest(), "seconds": elapsed,
                             "gold_covered": covered, "gold_required": len(groups)})
         print(f"{case['id']} complete", flush=True)
     write_json(root / "retrieval.json", {"records": records, "index_seconds": index_seconds,

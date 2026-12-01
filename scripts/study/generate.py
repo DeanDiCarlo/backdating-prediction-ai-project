@@ -100,9 +100,9 @@ def local_json(url, body=None, *, windows=False, timeout=240):
         return json.load(response)
 
 
-def request(base, question, cutoff, passages, *, windows=False):
+def request(base, question, cutoff, passages, *, windows=False, ticker=None):
     date = datetime.fromisoformat(cutoff)
-    if any(not eligible(p, date) for p in passages.values()):
+    if any(not eligible(p, date) or (ticker and p.get("ticker") != ticker) for p in passages.values()):
         raise ValueError("Attempted to pass a future or undated filing to inference")
     prompt = messages(question, cutoff, passages)
     body = json.dumps({**PARAMETERS, "model": "finsight-local", "messages": prompt}).encode()
@@ -110,7 +110,7 @@ def request(base, question, cutoff, passages, *, windows=False):
     try:
         raw = local_json(base + "/v1/chat/completions", body, windows=windows)
         choice = raw["choices"][0]
-        parsed, problem = validate(choice["message"]["content"], passages, date)
+        parsed, problem = validate(choice["message"]["content"], passages, date, ticker=ticker)
         if choice["finish_reason"] == "length":
             parsed, problem = None, "output_limit"
         return {"messages": prompt, "seconds": monotonic()-start, "raw": raw,
@@ -156,7 +156,7 @@ def run(root, binary, model, *, windows=False, smoke_test=True):
     out = root / "responses"
     out.mkdir(exist_ok=True)
     config_path = root / "generation-config.json"
-    if any(out.glob("*.json")) and json.loads(config_path.read_text()) != config:
+    if any(out.glob("*.json")) and json.loads(config_path.read_text(encoding="utf-8")) != config:
         raise ValueError("Existing responses use different settings; choose a fresh run directory")
     write_json(config_path, config)
     corpus = json.loads((root / "corpus.json").read_text())
@@ -192,7 +192,7 @@ def run(root, binary, model, *, windows=False, smoke_test=True):
                     continue
                 case = cases[row["case"]]
                 passages = labels([by_id[cid] for cid in row["top5"]])
-                result = request(base, case["question"], case["cutoff"], passages, windows=windows)
+                result = request(base, case["question"], case["cutoff"], passages, windows=windows, ticker=case.get("ticker"))
                 payload = {"case": row["case"], "method": row["method"], "top5": row["top5"], **result}
                 temp = response_file.with_suffix(".tmp")
                 write_json(temp, payload)

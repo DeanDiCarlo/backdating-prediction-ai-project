@@ -113,6 +113,42 @@ def demo(args):
     print(args.output / "replay.html")
 
 
+def benchmark(args):
+    import os
+
+    from finsight import benchmark as report, cases, corpus, prices
+    from src.genai.sec_ingestion import SecClient
+
+    root = args.output
+    if args.stage == "acquire":
+        if (root / "retrieval.json").exists():
+            raise ValueError("Use a new directory to acquire inputs for a new ranked run")
+        fallback = report.read(args.fallback) if args.fallback else {}
+        corpus.acquire(root, SecClient(os.environ.get("SEC_USER_AGENT", "")), fallback=fallback)
+    elif args.stage == "prices":
+        prices.download(root)
+    elif args.stage == "freeze":
+        if (root / "retrieval.json").exists():
+            raise ValueError("Use a new directory to freeze cases for a new ranked run")
+        cases.freeze(root, report.read(root / "corpus.json"))
+    elif args.stage == "rank":
+        if (root / "responses").exists() or (root / "retrieval.json").exists():
+            raise ValueError("Use a separate copy of the frozen inputs to reproduce the rankings")
+        spec = report.read(root / "frozen-benchmark.json")
+        if any(case["status"] == "ready" for case in spec["cases"]):
+            retrieval.retrieve(root)
+    elif args.stage == "generate":
+        generate.run(root, args.binary.resolve(), args.model.resolve(), windows=args.windows_cuda, smoke_test=False)
+    elif args.stage == "publish":
+        report.publish(root)
+        spec = report.read(root / "frozen-benchmark.json")
+        ranks = report.read(root / "retrieval.json") if (root / "retrieval.json").exists() else {}
+        generation = report.read(root / "generation-config.json") if (root / "generation-config.json").exists() else {}
+        retrieval.write_json(root / "provenance.json", {"run_mode": "research", "commit": commit(),
+            "manifest_sha256": retrieval.hash_file(root / "frozen-benchmark.json"),
+            "corpus_sha256": spec["corpus_sha256"], "models": ranks.get("revisions", {}),
+            "libraries": ranks.get("versions", {}), "generation": generation})
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     command = parser.add_subparsers(dest="command", required=True)
@@ -127,8 +163,16 @@ def main():
     run.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
     run.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
     run.add_argument("--windows-cuda", action="store_true")
+    cohort = command.add_parser("benchmark")
+    cohort.add_argument("stage", choices=["acquire", "freeze", "rank", "generate", "publish", "prices"])
+    cohort.add_argument("--output", required=True, type=Path)
+    cohort.add_argument("--fallback", type=Path)
+    cohort.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
+    cohort.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    cohort.add_argument("--windows-cuda", action="store_true")
+    args = parser.parse_args()
     try:
-        demo(parser.parse_args())
+        {"demo": demo, "benchmark": benchmark}[args.command](args)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
 
