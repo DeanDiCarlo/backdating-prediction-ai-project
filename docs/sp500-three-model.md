@@ -1,0 +1,138 @@
+# S&P 500 three-model study
+
+**Question.** Across S&P 500 companies, does information from annual reports improve the prediction of which
+stocks beat SPY, beyond a model that sees only prices? Every input is restricted to what was public before each
+decision's market open.
+
+| Model | Inputs | Purpose |
+| --- | --- | --- |
+| A | Eight price features | Baseline |
+| B | A + seven Risk Factors statistics, no language model | Do filings matter at all? |
+| C | A + a local LLM's cited reading of changed Risk Factors passages | Does an LLM add anything over B? |
+
+Each has an `_industry` variant that adds two-digit SIC indicators, because risk language differs by industry.
+C is run on a 100-issuer subset; its results are not in this document until the readings exist.
+
+## Data
+
+| Item | Count |
+| --- | --- |
+| Quarterly decisions, 2016Q1–2024Q4 | 36 |
+| Listed constituent-quarters | 18,165 |
+| Resolved to a current SEC ticker (one row per issuer) | 16,138 (1,885 unresolved, 142 duplicate share classes) |
+| With all price features | 15,963 |
+| With an eligible annual report, used by every model | 15,034 |
+| Issuers / 10-K filings downloaded / with a Risk Factors section | 561 / 5,747 / 5,526 |
+| Test decisions (2019Q1–2024Q4) / test rows | 24 / 10,426 |
+
+- **Membership:** the public [fja05680/sp500](https://github.com/fja05680/sp500) history; the list in force strictly
+  before each decision day.
+- **Prices:** Yahoo Finance daily adjusted prices. **Filings:** SEC EDGAR 10-K primary documents.
+- **Dictionary:** Loughran-McDonald negative and uncertainty word lists.
+
+**Survivorship bias remains.** About 10% of constituent-quarters (20% in 2016, 5% in 2024) are companies that were
+later acquired or delisted. They have no current SEC ticker and no Yahoo history, so they are excluded. Absolute
+returns here are therefore optimistic. The comparison between models uses identical rows, but a CRSP rerun
+(`docs/historical-membership.md`) is needed before any return level is quoted as investable.
+
+## Method
+
+- **Features (A):** 1, 3, 6, 12-month and 12-minus-1-month momentum, 60-session volatility, 60-session median
+  dollar volume, 252-session maximum drawdown. All use closes strictly before the decision day.
+- **Features (B):** Risk Factors word count, negative and uncertainty word shares, cosine similarity to the prior
+  year's section, change in length, change in negative share, and days since the report became public. The report
+  is the newest 10-K whose first eligible market open is at or before the decision.
+- **Features (C):** up to eight paragraphs with word-set overlap below 0.5 against every paragraph of the prior
+  report are shown to the model, which returns `worse | same | better`, a 0–3 severity and passage citations.
+  Answers that are not valid JSON, or cite a passage that was not shown, are discarded. A `masked` variant replaces
+  the company name, ticker and all years, to test whether the model relies on memorised history.
+- **Label:** return from the decision-day open to the open 3 or 12 months later, minus SPY over the same window.
+- **Training:** for each test quarter, fit on every earlier decision whose outcome window had already closed.
+  Features are percentile-ranked within each quarter. Logistic regression and gradient-boosted trees, fixed
+  hyperparameters, no tuning on test years.
+- **Metrics:** rank IC (Spearman correlation between score and realised excess return, per quarter), and the mean
+  excess return of the top fifth minus the bottom fifth. Intervals are a 95% bootstrap over the 24 test quarters.
+
+## Results for A and B
+
+
+**3-month horizon**
+
+| Learner | Model | Rank IC | Top minus bottom fifth, pp | Top-fifth hit rate |
+| --- | --- | --- | --- | --- |
+| logistic | A_quant | +0.031 (-0.012 to +0.076) | +1.7 (-0.3 to +3.8) | 47.7% |
+| logistic | B_quant_text | +0.044 (+0.001 to +0.088) | +1.8 (+0.1 to +3.8) | 48.2% |
+| logistic | A_industry | +0.054 (-0.015 to +0.120) | +1.7 (-1.0 to +4.3) | 48.8% |
+| logistic | B_industry_text | +0.054 (-0.011 to +0.118) | +1.6 (-1.2 to +4.1) | 48.9% |
+| boosted_trees | A_quant | +0.015 (-0.024 to +0.054) | +0.8 (-0.7 to +2.5) | 45.8% |
+| boosted_trees | B_quant_text | +0.025 (-0.013 to +0.065) | +1.0 (-0.6 to +2.7) | 47.1% |
+| boosted_trees | A_industry | +0.026 (-0.028 to +0.080) | +1.2 (-0.9 to +3.2) | 46.9% |
+| boosted_trees | B_industry_text | +0.043 (-0.008 to +0.097) | +1.9 (-0.2 to +4.1) | 50.2% |
+| rule | momentum_12_1 | -0.034 (-0.112 to +0.040) | -1.1 (-4.3 to +2.0) | 43.9% |
+
+| Learner | Comparison | Rank IC gain | Quarters better |
+| --- | --- | --- | --- |
+| logistic | B_quant_text − A_quant | +0.014 (-0.003 to +0.031) | 17/24 |
+| logistic | B_industry_text − A_industry | +0.000 (-0.007 to +0.007) | 12/24 |
+| boosted_trees | B_quant_text − A_quant | +0.010 (-0.006 to +0.026) | 15/24 |
+| boosted_trees | B_industry_text − A_industry | +0.016 (+0.002 to +0.031) | 18/24 |
+
+**12-month horizon**
+
+| Learner | Model | Rank IC | Top minus bottom fifth, pp | Top-fifth hit rate |
+| --- | --- | --- | --- | --- |
+| logistic | A_quant | -0.030 (-0.096 to +0.042) | -0.3 (-6.6 to +6.9) | 40.9% |
+| logistic | B_quant_text | +0.028 (-0.020 to +0.077) | +2.4 (-2.0 to +7.3) | 45.2% |
+| logistic | A_industry | +0.014 (-0.059 to +0.086) | +1.0 (-5.1 to +7.2) | 41.2% |
+| logistic | B_industry_text | +0.030 (-0.035 to +0.095) | +1.7 (-4.1 to +7.9) | 41.6% |
+| boosted_trees | A_quant | +0.011 (-0.038 to +0.067) | +2.0 (-2.8 to +7.8) | 44.5% |
+| boosted_trees | B_quant_text | +0.040 (-0.006 to +0.085) | +3.7 (-0.7 to +8.5) | 46.3% |
+| boosted_trees | A_industry | +0.027 (-0.044 to +0.097) | +2.2 (-3.7 to +8.8) | 43.1% |
+| boosted_trees | B_industry_text | +0.042 (-0.017 to +0.102) | +2.9 (-2.7 to +8.8) | 44.8% |
+| rule | momentum_12_1 | -0.016 (-0.107 to +0.075) | -1.3 (-11.1 to +7.5) | 40.5% |
+
+| Learner | Comparison | Rank IC gain | Quarters better |
+| --- | --- | --- | --- |
+| logistic | B_quant_text − A_quant | +0.058 (+0.026 to +0.090) | 19/24 |
+| logistic | B_industry_text − A_industry | +0.016 (+0.003 to +0.028) | 18/24 |
+| boosted_trees | B_quant_text − A_quant | +0.029 (+0.006 to +0.053) | 17/24 |
+| boosted_trees | B_industry_text − A_industry | +0.015 (-0.004 to +0.033) | 17/24 |
+
+**Reading.**
+- Price features alone barely rank stocks in 2019–2024; every Model A interval includes zero, and the plain
+  12-minus-1 momentum rule has a negative rank IC.
+- Adding filing statistics raises rank IC in all four learner/horizon combinations, in 15–19 of 24 quarters.
+- Most of that gain is industry. With industry indicators in both models, the logistic gain falls from +0.014 to
+  0.000 at 3 months and from +0.058 to +0.016 at 12 months.
+- The gain comes from the level of negative and uncertain language, not from year-over-year change: quant plus the
+  three change features scores the same as quant alone.
+- No top-minus-bottom return spread is distinguishable from zero.
+
+**Limits on these numbers.** 12-month windows from consecutive quarters overlap, so the 24 quarters are not
+independent and the 12-month intervals are too narrow. Six test years is one market regime. Survivorship bias is
+described above. Nothing here is investment advice.
+
+## Reproduce
+
+```
+python -m pip install ".[dev,sp500]"
+export SEC_USER_AGENT="FinSight Research you@example.edu"
+python -m finsight.sp500 universe      # data/raw/sp500/universe.json
+python -m finsight.sp500 prices        # about 1 minute
+python -m finsight.sp500 filings       # about 35 minutes, 5,747 documents
+python -m finsight.sp500 features
+python -m finsight.sp500 text
+python -m finsight.sp500 model         # outputs/sp500/results.json, scores.csv
+```
+
+Model C, on a machine with a GPU and an OpenAI-compatible local server such as Ollama:
+
+```
+python -m finsight.sp500 llm-packet                      # where the filings are; writes outputs/sp500/llm-packet.jsonl
+ollama pull qwen2.5:7b-instruct
+python -m finsight.sp500 llm-read --limit 5              # smoke test; resumable, rerun without --limit
+python -m finsight.sp500 llm-features --variant named    # and --variant masked
+python -m finsight.sp500 model --variant named           # adds outputs/sp500/results-llm-named.json
+```
+
+`llm-read` needs only the packet file and the Python standard library.
