@@ -1,0 +1,140 @@
+{
+  "cutoff": "2024-01-02T14:30:00+00:00",
+  "seed": 42,
+  "cases": [
+    {
+      "id": "EXA",
+      "ticker": "EXA",
+      "question": "What operational issue did the company disclose?",
+      "answer": {
+        "status": "answer",
+        "claims": [
+          {
+            "text": "The company disclosed factory repairs.",
+            "citations": [
+              "P1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "EXB",
+      "ticker": "EXB",
+      "question": "What operational issue did the company disclose?",
+      "answer": {
+        "status": "answer",
+        "claims": [
+          {
+            "text": "The company disclosed supplier delays.",
+            "citations": [
+              "P1"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "passages": [
+    {
+      "id": "EXA-1",
+      "ticker": "EXA",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXA",
+      "section": "risk_factors",
+      "text": "The company reported factory repairs."
+    },
+    {
+      "id": "EXA-2",
+      "ticker": "EXA",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXA",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 2."
+    },
+    {
+      "id": "EXA-3",
+      "ticker": "EXA",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXA",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 3."
+    },
+    {
+      "id": "EXA-4",
+      "ticker": "EXA",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXA",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 4."
+    },
+    {
+      "id": "EXA-5",
+      "ticker": "EXA",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXA",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 5."
+    },
+    {
+      "id": "EXB-1",
+      "ticker": "EXB",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXB",
+      "section": "risk_factors",
+      "text": "The company reported supplier delays."
+    },
+    {
+      "id": "EXB-2",
+      "ticker": "EXB",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXB",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 2."
+    },
+    {
+      "id": "EXB-3",
+      "ticker": "EXB",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXB",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 3."
+    },
+    {
+      "id": "EXB-4",
+      "ticker": "EXB",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXB",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 4."
+    },
+    {
+      "id": "EXB-5",
+      "ticker": "EXB",
+      "first_eligible_at": "2023-11-01T13:30:00+00:00",
+      "report_period": "2023-09-30",
+      "form": "10-Q",
+      "accession_number": "fixture-EXB",
+      "section": "risk_factors",
+      "text": "Additional fictional disclosure 5."
+    }
+  ]
+}

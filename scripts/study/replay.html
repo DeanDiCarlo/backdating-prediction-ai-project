@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinSight · Arm filing replay</title>
+<style>
+:root { color-scheme:light; font: 16px/1.5 system-ui,sans-serif; color:#132638; background:#f5f8f9; }
+body { margin:0; }
+main { max-width:68rem; padding:clamp(1.1rem,5vw,3.8rem) 1.3rem; margin:auto; }
+h1 { font-size:clamp(2rem,5vw,3.5rem); line-height:1.05; letter-spacing:-.04em; margin:.3em 0 .3em; }
+h2 { margin:0 0 .5rem; font-size:1.25rem; }
+p { margin:.5rem 0 1rem; }
+.brand { font-weight:750; color:#086554; }
+.controls,.layout { display:grid; gap:1.15rem; grid-template-columns:1fr 1fr; }
+.controls { margin:1.5rem 0; }
+label { font-weight:650; }
+select { padding:.65rem .75rem; font:inherit; background:#fff; color:inherit; border:1px solid #a6b7c2; border-radius:.3rem; display:block; margin-top:.3rem; width:100%; }
+.question,.panel { background:#fff; border:1px solid #dbe5e9; padding:1.15rem 1.25rem; border-radius:.45rem; }
+.question { margin-bottom:1.15rem; background:#e7f3ef; }
+.question p { margin:0; }
+.filing { border-top:1px solid #dbe5e9; padding:.6rem 0; }
+.filing:first-of-type { border-top:0; }
+small,.muted { color:#405766; }
+details { border-top:1px solid #dbe5e9; padding:.55rem 0; }
+summary { cursor:pointer; font-weight:650; color:#086554; }
+a { color:#086554; }
+.citations { display:inline-flex; gap:.45rem; margin-left:.4rem; }
+.retrieved { margin-top:1.15rem; }
+@media(max-width:650px) { .controls,.layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+<div class="brand">FinSight</div>
+<h1>Replay the Arm acquisition disclosures</h1>
+<p>Move the historical cutoff to see which NVIDIA filings could inform the answer.</p>
+<div class="controls">
+  <label>Historical cutoff <select id="cutoff"><option value="jan">January 3, 2022 · 9:30 a.m. ET</option><option value="mar">March 21, 2022 · 9:30 a.m. ET</option></select></label>
+  <label>Retrieval method <select id="method"></select></label>
+</div>
+<section class="question"><h2>Question</h2><p id="question"></p></section>
+<div class="layout">
+  <section class="panel"><h2>Filing eligibility</h2><div id="filings"></div>
+    <h2>Disclosures available at this cutoff</h2><div id="disclosures"></div></section>
+  <section class="panel"><h2>Recorded model response</h2><div id="answer" aria-live="polite"></div><small>Automatically checked citations. Contributor review is tracked in the run scorecard.</small></section>
+</div>
+<section class="panel retrieved"><h2>Top five retrieved passages</h2><div id="passages"></div></section>
+<p class="muted">Three-filing research corpus. Dates reflect the first regular market open after SEC acceptance. Filing gaps limit what the replay can establish.</p>
+</main>
+<script id="study" type="application/json"><!-- STUDY_DATA --></script>
+<script>
+const data = JSON.parse(document.querySelector('#study').textContent);
+const cutoff = document.querySelector('#cutoff');
+const method = document.querySelector('#method');
+
+function node(tag, content, classes) {
+  const item = document.createElement(tag);
+  if (content) item.textContent = content;
+  if (classes) item.className = classes;
+  return item;
+}
+
+for (const [id, name] of Object.entries(data.names)) {
+  const option = node('option', name);
+  option.value = id;
+  method.append(option);
+}
+method.value = 'rerank';
+
+function render() {
+  const run = data.replay[cutoff.value];
+  const record = run.methods[method.value];
+  document.querySelector('#question').textContent = run.case.question;
+  const filings = document.querySelector('#filings');
+  filings.replaceChildren();
+  for (const filing of data.filings) {
+    const available = Date.parse(filing.first_eligible_at) <= Date.parse(run.case.cutoff);
+    const row = node('div', null, 'filing');
+    const link = node('a', `${filing.form} · Period ended ${filing.report_period}`);
+    link.href = filing.path;
+    const timing = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', dateStyle:'medium', timeStyle:'short'}).format(new Date(filing.first_eligible_at));
+    row.append(link, node('br'), node('small', `${available ? 'Eligible' : 'Outside cutoff'} · ${timing} ET`));
+    filings.append(row);
+  }
+  const disclosures = document.querySelector('#disclosures');
+  disclosures.replaceChildren();
+  for (const event of run.disclosures) {
+    const row = node('div', null, 'filing');
+    const link = node('a', event.title);
+    const filing = data.filings.find(item => item.filing === event.chunk.filing);
+    link.href = filing.path + '#page=' + event.chunk.pages[0];
+    row.append(link, node('br'), node('small', event.excerpt));
+    disclosures.append(row);
+  }
+  const passages = document.querySelector('#passages');
+  passages.replaceChildren();
+  for (const [id, item] of Object.entries(record.passages)) {
+    const detail = node('details');
+    detail.id = 'passage-' + id;
+    detail.append(node('summary', `${id} · ${item.form} · ${item.report_period} · ${item.section.replaceAll('_',' ')}`));
+    const link = node('a', `Open filing PDF at page ${item.pages[0]}`);
+    link.href = data.filings.find(filing => filing.filing === item.filing).path + '#page=' + item.pages[0];
+    detail.append(node('p', item.text), link);
+    passages.append(detail);
+  }
+  const answer = document.querySelector('#answer');
+  answer.replaceChildren();
+  if (!record.answer) {
+    const errors = {
+      output_limit: 'The model reached the output limit before returning a complete answer.',
+      invalid_json: 'The recorded answer was rejected because it was incomplete or malformed.',
+      invalid_schema: 'The recorded answer did not match the required structure.',
+      citation_not_in_prompt: 'The recorded answer cited a passage outside the five supplied excerpts.',
+    };
+    answer.append(node('p', errors[record.status] || record.status || 'No validated response was saved.'));
+    return;
+  }
+  if (record.answer.status === 'abstain') {
+    answer.append(node('p', 'The model abstained on the evidence available at this cutoff.'));
+    return;
+  }
+  for (const claim of record.answer.claims) {
+    const line = node('p', claim.text);
+    const citations = node('span', null, 'citations');
+    for (const id of claim.citations) {
+      const link = node('a', id);
+      link.href = '#passage-' + id;
+      link.onclick = () => { document.querySelector(link.hash).open = true; };
+      citations.append(link);
+    }
+    line.append(citations);
+    answer.append(line);
+  }
+  if (cutoff.value === 'mar' && method.value === 'rerank' &&
+      record.answer.claims.some(claim => claim.text.includes('it had terminated') && claim.citations.includes('P3')) &&
+      record.passages.P3?.accession_number === '0001045810-22-000036') {
+    answer.append(node('p', 'Citation check example. P3 opens the annual 10-K. The model attributed termination to the quarterly 10-Q.', 'muted'));
+  }
+}
+cutoff.addEventListener('change', render);
+method.addEventListener('change', render);
+render();
+</script>
+</body>
+</html>
