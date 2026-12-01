@@ -11,7 +11,7 @@ decision's market open.
 | C | A + a local LLM's cited reading of changed Risk Factors passages | Does an LLM add anything over B? |
 
 Each has an `_industry` variant that adds two-digit SIC indicators, because risk language differs by industry.
-C is run on a 100-issuer subset; its results are not in this document until the readings exist.
+C is run on a 100-issuer subset, with `D` = B + the LLM reading; see "Results for C".
 
 ## Data
 
@@ -112,6 +112,43 @@ returns here are therefore optimistic. The comparison between models uses identi
 independent and the 12-month intervals are too narrow. Six test years is one market regime. Survivorship bias is
 described above. Nothing here is investment advice.
 
+## Results for C (100-issuer subset)
+
+Readings: `qwen2.5:7b-instruct` through Ollama on one RTX 3080 Ti, temperature 0, 806 filing pairs, 1,532 calls
+(named and masked), about 35 minutes. Six answers were rejected (five judgments without a citation, one citation
+to a passage not shown). The raw readings are in `docs/evidence/sp500-llm-readings.jsonl`.
+
+Rows: 2,871 modeled, 1,953 test stock-quarters from 94 issuers over the same 24 test quarters. All models below
+include industry indicators and are refit on this subset, so A and B differ from the full-universe tables.
+
+Rank IC gain, masked readings:
+
+| Learner | Comparison | 3-month | Quarters | 12-month | Quarters |
+| --- | --- | --- | --- | --- | --- |
+| logistic | B − A | -0.001 (-0.022 to +0.020) | 13/24 | +0.028 (+0.003 to +0.053) | 15/24 |
+| logistic | C − A | +0.001 (-0.010 to +0.012) | 14/24 | +0.013 (+0.003 to +0.023) | 17/24 |
+| logistic | D − B | +0.004 (-0.005 to +0.012) | 14/24 | +0.021 (+0.006 to +0.037) | 18/24 |
+| boosted_trees | B − A | -0.040 (-0.075 to -0.003) | 6/24 | -0.033 (-0.071 to +0.004) | 9/24 |
+| boosted_trees | C − A | -0.022 (-0.051 to +0.007) | 10/24 | -0.014 (-0.034 to +0.006) | 9/24 |
+| boosted_trees | D − B | -0.003 (-0.020 to +0.013) | 11/24 | +0.004 (-0.014 to +0.022) | 14/24 |
+
+With named readings the logistic 12-month gains are C − A +0.008 (-0.003 to +0.019) and D − B +0.015 (-0.000 to
++0.030); the boosted-tree D − B is -0.025 (-0.044 to -0.008).
+
+**Reading.**
+- The LLM reading adds a small 12-month rank-IC gain under logistic regression and nothing at 3 months. Boosted
+  trees do not reproduce it and are sometimes worse. No absolute rank IC on this subset is distinguishable from
+  zero. This is not evidence of a robust LLM advantage.
+- The reading barely varies: 82% of valid named answers are `worse`, severity 2 (623 of 762), and one answer in
+  1,526 is `better`. Changed Risk Factors paragraphs almost always describe a new or larger risk, so the prompt
+  measures the section's genre more than the company.
+- Leakage check: named and masked answers agree on the outlook for 728 of 760 pairs (96%) and on outlook plus
+  severity for 698 (92%). Masked gains are not smaller than named gains, so names and years are not what drives
+  the result. This does not rule out the model recognising a company from the passage content.
+- Ablation (masked): dropping the changed-passage count from C leaves the logistic 12-month gain at +0.011
+  (+0.004 to +0.017, 19/24); the count alone gives +0.003 (-0.006 to +0.012). The gain is from the judgment.
+- Twelve gain intervals per variant were examined and none was corrected for multiple comparisons.
+
 ## Reproduce
 
 ```
@@ -135,4 +172,5 @@ python -m finsight.sp500 llm-features --variant named    # and --variant masked
 python -m finsight.sp500 model --variant named           # adds outputs/sp500/results-llm-named.json
 ```
 
-`llm-read` needs only the packet file and the Python standard library.
+`llm-read` needs the packet file and the package installed with `.[dev]`. Start the server with
+`OLLAMA_CONTEXT_LENGTH=8192` so the longest prompts are not truncated.
