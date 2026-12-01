@@ -12,3 +12,8 @@ outputs/
 .ipynb_checkpoints/
 
 data/chroma_db/
+
+# Local research inputs and model/runtime caches
+*.gguf
+*.safetensors
+*.exe

@@ -88,3 +88,17 @@ The earlier draft and handoff are retained for provenance. Start with issue #3 a
 ## Revised midpoint check-in
 
 See [the new source](docs/midpoint-checkin.md), [review PDF](docs/midpoint-checkin.pdf), [claim review ledger](docs/midpoint-review-ledger.md), and [remaining-project handoff](docs/final-project-handoff.md). The new experiment is specified but unexecuted because its preserved filing cache is unavailable here. Contributor review remains pending.
+
+## FinSight demo
+
+With Python 3.12, install the fixture dependencies and build a replay.
+
+```sh
+python -m pip install ".[dev]"
+python -m pytest -m "not integration"
+python -m finsight demo --fixture --output outputs/fixture
+```
+
+Open `outputs/fixture/replay.html` from disk. The companies and scripted answers are fictional. Choose a company and click a citation to jump to its source excerpt. The **Offline fixture demo** Actions workflow runs on Ubuntu and Windows and uploads `finsight-fixture.zip` from Ubuntu. Extract the ZIP before opening the HTML.
+
+See the [NVIDIA study and local inference setup](docs/evidence/nvda-cross-filing-study.md) for the pinned inputs and saved Arm replay.

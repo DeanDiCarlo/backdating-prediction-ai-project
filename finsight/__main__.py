@@ -1,0 +1,137 @@
+"""Run the offline fixture demo or a local NVIDIA Arm replay."""
+import argparse
+from datetime import datetime
+from hashlib import sha256
+from importlib.resources import files
+import json
+from pathlib import Path
+from random import Random
+from shutil import copyfile
+import subprocess
+from tempfile import TemporaryDirectory
+
+from finsight.replay import render
+from scripts.study import generate, retrieval
+
+
+def commit():
+    try:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def fixture_entries(raw):
+    fixture = json.loads(raw)
+    cutoff = fixture["cutoff"]
+    timestamp = datetime.fromisoformat(cutoff)
+    rng = Random(fixture["seed"])
+    entries = []
+    for case in fixture["cases"]:
+        candidates = retrieval.candidate_passages(fixture["passages"], case["ticker"], timestamp)
+        scores = {p["id"]: (p["id"].endswith("-1"), rng.random()) for p in candidates}
+        top = sorted(candidates, key=lambda p: (scores[p["id"]], p["id"]), reverse=True)[:5]
+        passages = generate.labels(top)
+        answer, error = generate.validate(json.dumps(case["answer"]), passages, timestamp, ticker=case["ticker"])
+        if error:
+            raise ValueError(f"Invalid saved fixture answer: {error}")
+        entries.append({**case, "cutoff": cutoff, "method": "Seeded fixture",
+                        "scores": scores, "passages": passages, "answer": answer})
+    return entries
+
+
+def replay_entries(root):
+    corpus = json.loads((root / "corpus.json").read_text(encoding="utf-8"))
+    spec = json.loads((root / "frozen-benchmark.json").read_text(encoding="utf-8"))
+    retrieved = json.loads((root / "retrieval.json").read_text(encoding="utf-8"))
+    cases = {case["id"]: case for case in spec["cases"]}
+    chunks = {chunk["id"]: chunk for chunk in corpus["chunks"]}
+    entries = []
+    for row in retrieved["records"]:
+        case = cases[row["case"]]
+        path = root / "responses" / f"{row['case']}-{row['method']}.json"
+        response = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        entries.append({**case, "ticker": case.get("ticker", "NVDA"), "method": row["method"],
+                        "passages": generate.labels([chunks[cid] for cid in row["top5"]]),
+                        "answer": response.get("parsed"), "error": response.get("error")})
+    return entries
+
+
+def live(args, root):
+    timestamp = datetime.fromisoformat(args.cutoff)
+    if timestamp.utcoffset() is None:
+        raise ValueError("--cutoff requires an ISO timestamp with a UTC offset")
+    for path in [args.binary, args.model, *(args.raw / f"{f}.pdf" for f in retrieval.FILINGS)]:
+        if not path.is_file():
+            raise ValueError(f"Required local input is missing: {path}")
+    if retrieval.hash_file(args.model) != generate.MODEL_SHA256:
+        raise ValueError(f"Unexpected SHA-256 for {args.model}")
+    retrieval.model_snapshots()
+    (root / "raw").mkdir()
+    for name in retrieval.FILINGS:
+        copyfile(args.raw / f"{name}.pdf", root / "raw" / f"{name}.pdf")
+    retrieval.prepare(root)
+    retrieval.write_json(root / "frozen-benchmark.json", {
+        "corpus_sha256": retrieval.hash_file(root / "corpus.json"),
+        "cases": [{"id": "arm", "ticker": "NVDA", "cutoff": timestamp.isoformat(), "gold_groups": [],
+                   "question": "What was the status of NVIDIA's proposed acquisition of Arm at this cutoff?"}],
+    })
+    retrieval.retrieve(root)
+    generate.run(root, args.binary.resolve(), args.model.resolve(), windows=args.windows_cuda, smoke_test=False)
+    rankings = json.loads((root / "retrieval.json").read_text())
+    models = json.loads((root / "generation-config.json").read_text())
+    return replay_entries(root), {
+        "run_mode": "live", "manifest_sha256": retrieval.hash_file(root / "frozen-benchmark.json"),
+        "models": {**rankings["revisions"], "qwen_sha256": models["model_sha256"],
+                   "llama.cpp": models["runtime"], "libraries": rankings["versions"]},
+    }
+
+
+def demo(args):
+    if args.output.exists():
+        raise ValueError(f"Choose a new output directory: {args.output}")
+    if args.live and (args.study != "nvda-arm" or not args.cutoff):
+        raise ValueError("--live requires --study nvda-arm and --cutoff")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=args.output.parent) as stage:
+        staging = Path(stage) / "demo"
+        staging.mkdir()
+        if args.fixture:
+            raw = files("finsight").joinpath("fixture.json").read_bytes()
+            entries = fixture_entries(raw)
+            provenance = {"run_mode": "fixture", "manifest_sha256": sha256(raw).hexdigest(),
+                          "models": {}, "seed": 42}
+            label = "Offline fixture demo with fictional disclosures, seeded scores, and saved answers."
+        else:
+            entries, provenance = live(args, staging)
+            label = "Live local inference on the NVIDIA Arm study."
+        retrieval.write_json(staging / "provenance.json", {"commit": commit(), **provenance})
+        retrieval.write_json(staging / "replay.json", entries)
+        render(staging / "replay.html", "FinSight filing replay", label, entries)
+        staging.rename(args.output)
+    print(args.output / "replay.html")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    command = parser.add_subparsers(dest="command", required=True)
+    run = command.add_parser("demo")
+    modes = run.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--fixture", action="store_true")
+    modes.add_argument("--live", action="store_true")
+    run.add_argument("--study", choices=["nvda-arm"])
+    run.add_argument("--cutoff")
+    run.add_argument("--output", required=True, type=Path)
+    run.add_argument("--raw", type=Path, default=retrieval.ROOT / "raw")
+    run.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
+    run.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
+    run.add_argument("--windows-cuda", action="store_true")
+    try:
+        demo(parser.parse_args())
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
