@@ -169,6 +169,31 @@ def portfolio(args):
     elif stage == "evaluate":
         experiment.evaluate(output, args.prices, source)
 
+def historical(args):
+    import os
+
+    from finsight import corpus, filing_signal, historical as replication
+    from finsight.benchmark import read
+    from src.genai.sec_ingestion import SecClient
+
+    if args.stage == "screen":
+        replication.write_screen(args.output, args.membership, args.daily)
+    elif args.stage == "evaluate":
+        replication.evaluate(args.output, args.screen, args.input, args.daily)
+    else:
+        screened = read(args.screen)
+        if screened["rule"] != replication.REPLICATION_RULE:
+            raise ValueError("Unknown historical screen rule")
+        decisions = replication.signal_inputs(screened)
+        if args.stage == "signal-prepare":
+            filing_signal.prepare(args.output, args.input, decisions)
+        elif args.stage == "acquire":
+            universe = {cik: cik for _, _, cik in decisions}
+            fallback = read(args.fallback) if args.fallback else {}
+            corpus.acquire(args.output, SecClient(os.environ.get("SEC_USER_AGENT", "")), fallback=fallback,
+                           universe=universe, start="2014-01-01", end="2024-12-31",
+                           cutoffs=corpus.quarterly_cutoffs(replication.FIRST, replication.LAST))
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     command = parser.add_subparsers(dest="command", required=True)
@@ -198,14 +223,28 @@ def main():
     pilot.add_argument("--binary", type=Path, default=retrieval.ROOT / "runtime/build/bin/llama-server")
     pilot.add_argument("--model", type=Path, default=retrieval.ROOT / "models/qwen2.5-1.5b-instruct-q4_k_m.gguf")
     pilot.add_argument("--windows-cuda", action="store_true")
+    history = command.add_parser("historical")
+    history.add_argument("stage", choices=["screen", "acquire", "signal-prepare", "evaluate"])
+    history.add_argument("--output", required=True, type=Path)
+    history.add_argument("--membership", type=Path)
+    history.add_argument("--daily", type=Path)
+    history.add_argument("--screen", type=Path)
+    history.add_argument("--input", type=Path)
+    history.add_argument("--fallback", type=Path)
     args = parser.parse_args()
+    if args.command == "historical":
+        required = {"screen": ("membership", "daily"), "acquire": ("screen",),
+                    "signal-prepare": ("screen", "input"), "evaluate": ("screen", "input", "daily")}
+        for flag in required[args.stage]:
+            if getattr(args, flag) is None:
+                history.error(f"--{flag} is required for this stage")
     if args.command == "portfolio":
         if args.stage != "signal-generate" and args.input is None:
             pilot.error("--input is required for this stage")
         if args.stage in {"freeze", "evaluate"} and args.prices is None:
             pilot.error("--prices is required for this stage")
     try:
-        {"demo": demo, "benchmark": benchmark, "portfolio": portfolio}[args.command](args)
+        {"demo": demo, "benchmark": benchmark, "portfolio": portfolio, "historical": historical}[args.command](args)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
 

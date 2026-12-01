@@ -39,7 +39,7 @@ def cache_bytes(path, load):
     return data
 
 
-def submissions(client, root, cik):
+def submissions(client, root, cik, *, start=START, end=END):
     def load(name):
         path = root / "submissions" / name
         data = cache_bytes(path, lambda: json.dumps(client.get_json(f"{DATA_BASE}/submissions/{name}")).encode())
@@ -48,20 +48,20 @@ def submissions(client, root, cik):
     filings = load(f"CIK{cik}.json")["filings"]
     yield filings["recent"]
     for archive in filings.get("files", []):
-        if archive["filingFrom"] <= END and archive["filingTo"] >= START:
+        if archive["filingFrom"] <= end and archive["filingTo"] >= start:
             name = archive["name"]
             if Path(name).name != name or not name.startswith(f"CIK{cik}-submissions-"):
                 raise ValueError(f"Unexpected archive name {name}")
             yield load(name)
 
 
-def parse_table(ticker, cik, table, rejections):
+def parse_table(ticker, cik, table, rejections, *, start=START, end=END):
     periods = table.get("reportDate")
     if not isinstance(periods, list) or len(periods) != len(table.get("accessionNumber", [])):
         raise ValueError("Missing or inconsistent SEC report periods")
     rows = dict(zip(table["accessionNumber"], periods))
     for filing in parse_filings(ticker, cik, table, FORMS, rejections):
-        if not START <= filing.filing_date <= END:
+        if not start <= filing.filing_date <= end:
             continue
         try:
             period = date.fromisoformat(rows[filing.accession_number])
@@ -122,7 +122,7 @@ def filing_chunks(root, client, record, fallback):
     return chunks
 
 
-def acquire(root, client, *, fallback=None):
+def acquire(root, client, *, fallback=None, universe=None, start=START, end=END, cutoffs=None):
     root.mkdir(parents=True, exist_ok=True)
     log = root / "acquisition-events.jsonl"
     statuses = []
@@ -134,11 +134,12 @@ def acquire(root, client, *, fallback=None):
         with log.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(event) + "\n")
 
-    for ticker, cik in UNIVERSE.items():
+    universe = UNIVERSE if universe is None else universe
+    for ticker, cik in universe.items():
         rejections = []
         try:
-            for table in submissions(client, root, cik):
-                for record in parse_table(ticker, cik, table, rejections):
+            for table in submissions(client, root, cik, start=start, end=end):
+                for record in parse_table(ticker, cik, table, rejections, start=start, end=end):
                     accession = record["accession_number"]
                     if accession in filings:
                         continue
@@ -156,9 +157,9 @@ def acquire(root, client, *, fallback=None):
         for rejected in rejections:
             record_event(status="quarantined", **rejected)
 
-    cutoffs = quarterly_cutoffs()
+    cutoffs = quarterly_cutoffs() if cutoffs is None else cutoffs
     coverage = []
-    for ticker in UNIVERSE:
+    for ticker in universe:
         for quarter, value in cutoffs.items():
             cutoff = datetime.fromisoformat(value)
             start = shift_months(cutoff.date(), -24)
