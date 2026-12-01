@@ -81,29 +81,44 @@ def packet(output, root, text_path, tickers_path):
 
 
 def validate(content, risks, mdas):
+    """Each part stands alone: a bad risk list or an unsupported score is dropped and named, the rest is kept."""
     try:
         answer = json.loads(content)
         labels = {entry["id"]: entry["kind"] for entry in answer["risk"]}
         scores = {name: (answer[name]["score"], answer[name]["cite"]) for name in DIMENSIONS}
     except (ValueError, KeyError, TypeError):
         return None, "not the requested JSON object"
-    if sorted(labels) != list(range(1, risks + 1)) or len(labels) != len(answer["risk"]):
-        return None, "risk labels do not match the passages shown"
-    if any(kind not in KINDS for kind in labels.values()):
-        return None, "unknown risk label"
-    for score, cited in scores.values():
-        if score is not None and (type(score) is not int or score not in SCORES):
-            return None, "score out of range"
-        if not isinstance(cited, list) or any(type(c) is not int or not 1 <= c <= mdas for c in cited):
-            return None, "citation to a passage that was not shown"
-        if score is not None and not cited:
-            return None, "score without a citation"
-    return {"risk": [labels[i] for i in range(1, risks + 1)], **{name: {"score": s, "cite": c} for name, (s, c) in scores.items()},
-            "reason": str(answer.get("reason", ""))[:500]}, None
+    dropped, kept = [], {}
+    risk = [labels[i] for i in range(1, risks + 1)] if sorted(labels) == list(range(1, risks + 1)) else None
+    if risk is None or len(labels) != len(answer["risk"]) or any(kind not in KINDS for kind in risk):
+        risk = None
+        dropped.append("risk: labels do not match the passages shown")
+    for name, (score, cited) in scores.items():
+        kept[name] = {"score": None, "cite": []}
+        if score is None:
+            continue
+        if type(score) is not int or score not in SCORES:
+            dropped.append(f"{name}: score out of range")
+        elif not isinstance(cited, list) or any(type(c) is not int or not 1 <= c <= mdas for c in cited):
+            dropped.append(f"{name}: citation to a passage that was not shown")
+        elif not cited:
+            dropped.append(f"{name}: score without a citation")
+        else:
+            kept[name] = {"score": score, "cite": cited}
+    if risk is None and all(v["score"] is None for v in kept.values()):
+        return None, "; ".join(dropped) or "nothing scored"
+    return {"risk": risk, **kept, "dropped": dropped, "reason": str(answer.get("reason", ""))[:500]}, None
+
+
+def schema(risks):
+    return {**SCHEMA, "properties": {**SCHEMA["properties"], "risk": {**SCHEMA["properties"]["risk"], "minItems": risks, "maxItems": risks}}}
 
 
 def prompt(shown):
-    return "\n\n".join([f"[R{i}] {t}" for i, t in enumerate(shown["risk"], 1)] + [f"[M{i}] {t}" for i, t in enumerate(shown["mda"], 1)])
+    counts = (f"There are {len(shown['risk'])} R passages and {len(shown['mda'])} M passages. Give exactly {len(shown['risk'])} risk "
+              f"entries. Cite only M1 to M{len(shown['mda'])}." if shown["mda"] else
+              f"There are {len(shown['risk'])} R passages and no M passages; every score is null.")
+    return "\n\n".join([counts] + [f"[R{i}] {t}" for i, t in enumerate(shown["risk"], 1)] + [f"[M{i}] {t}" for i, t in enumerate(shown["mda"], 1)])
 
 
 def read(packet_path, output, base, model, *, limit=None, variants=VARIANTS):
@@ -121,7 +136,7 @@ def read(packet_path, output, base, model, *, limit=None, variants=VARIANTS):
                 if (row["accession"], variant) in done or not (shown["risk"] or shown["mda"]):
                     continue
                 body = {"model": model, "temperature": 0, "seed": SEED, "max_tokens": 500,
-                        "response_format": {"type": "json_schema", "json_schema": {"name": "reading", "schema": SCHEMA}},
+                        "response_format": {"type": "json_schema", "json_schema": {"name": "reading", "schema": schema(len(shown["risk"]))}},
                         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt(shown)}]}
                 request = Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
                                   {"Content-Type": "application/json", "Authorization": "Bearer local"})
@@ -152,5 +167,5 @@ def features(output, readings_path, text_path, *, variant="masked"):
                 continue
             scores = [answer[name]["score"] for name in DIMENSIONS]
             known = [s for s in scores if s is not None]
-            writer.writerow([row["quarter"], row["cik"], row["accession"], *(answer["risk"].count(kind) for kind in KINDS),
+            writer.writerow([row["quarter"], row["cik"], row["accession"], *(answer["risk"].count(kind) if answer["risk"] is not None else "" for kind in KINDS),
                              *("" if s is None else s for s in scores), round(sum(known) / len(known), 4) if known else ""])

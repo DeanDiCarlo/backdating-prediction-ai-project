@@ -146,3 +146,24 @@ def test_llm_answers_must_cite_shown_passages():
     assert llm.validate(good.replace("[1]", "[]"), 2)[1] == "judgment without a citation"
     assert llm.validate('{"outlook": "same", "severity": 0, "citations": []}', 2)[1] is None
     assert llm.validate("worse", 2)[1] == "not the requested JSON object"
+
+
+def test_second_reading_keeps_supported_parts_and_names_what_it_drops():
+    from finsight.sp500 import llm2
+
+    def answer(risk, **scores):
+        blank = {"score": None, "cite": []}
+        return json.dumps({"risk": [{"id": i, "kind": k} for i, k in enumerate(risk, 1)],
+                           **{name: scores.get(name, blank) for name in llm2.DIMENSIONS}, "reason": "r"})
+
+    good, error = llm2.validate(answer(["hypothetical", "adverse_event"], revenue={"score": 1, "cite": [2]}), 2, 3)
+    assert error is None and good["risk"] == ["hypothetical", "adverse_event"] and good["revenue"]["score"] == 1 and not good["dropped"]
+    part, error = llm2.validate(answer(["boilerplate"], revenue={"score": 0, "cite": []}, outlook={"score": -1, "cite": [9]},
+                                       liquidity={"score": 2, "cite": [1]}), 2, 3)
+    assert error is None and part["risk"] is None and part["revenue"]["score"] is None and part["outlook"]["score"] is None
+    assert part["liquidity"]["score"] == 2 and len(part["dropped"]) == 3
+    assert llm2.validate(answer(["boilerplate"], revenue={"score": 1, "cite": []}), 2, 3)[0] is None
+    assert llm2.validate("not json", 1, 1) == (None, "not the requested JSON object")
+    assert "There are 1 R passages and 2 M passages" in llm2.prompt({"risk": ["a"], "mda": ["b", "c"]})
+    assert llm2.discussion("Revenue increased 12% compared to the prior year on higher demand across all of our segments " * 3
+                           + "\n\nThis report contains forward-looking statements about revenue growth and other matters " * 3)
