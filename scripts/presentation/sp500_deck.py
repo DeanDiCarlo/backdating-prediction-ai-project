@@ -10,6 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.util import Inches, Pt
 
 OUT = Path("outputs/sp500")
@@ -47,10 +48,33 @@ def charts(results):
     figure.savefig(OUT / "deck-gain.png", dpi=200)
 
 
+LLM_TESTS = (("llm-masked", "Prompt 1\n100 companies"), ("llm2-masked", "Prompt 2, 9 features\n100 companies"),
+             ("llm2-rest-masked", "Prompt 2, 1 feature\n425 held-out companies"))
+OVER_B = "12m/logistic/D_industry_text_llm_minus_B_industry_text"
+
+
+def llm_results():
+    return {stem: json.loads((OUT / f"results-{stem}.json").read_text(encoding="utf-8"))["results"] for stem, _ in LLM_TESTS}
+
+
+def llm_chart(tests):
+    figure, axis = plt.subplots(figsize=(6.4, 4.2))
+    for at, (stem, label) in enumerate(LLM_TESTS):
+        mean, low, high = tests[stem][OVER_B]["rank_ic"]
+        axis.bar(at, mean, 0.55, yerr=[[mean - low], [high - mean]], capsize=6, color=f"#{WARM if at == 2 else ACCENT}")
+    axis.axhline(0, color="#9AA5B1", linewidth=1)
+    axis.set_xticks(range(3), [label for _, label in LLM_TESTS], fontsize=10)
+    axis.set_ylabel("12-month rank IC gain over Model B")
+    figure.tight_layout()
+    figure.savefig(OUT / "deck-llm.png", dpi=200)
+
+
 def main():
     data = json.loads((OUT / "results.json").read_text(encoding="utf-8"))
     results = data["results"]
     charts(results)
+    tests = llm_results()
+    llm_chart(tests)
     deck = Presentation()
     deck.slide_width, deck.slide_height = Inches(13.333), Inches(7.5)
 
@@ -90,18 +114,44 @@ def main():
         return f"{mean:+.3f} ({low:+.3f} to {high:+.3f})"
 
     gain = lambda key: results[key]["rank_ic"][0]
+
+    def over_b(stem):
+        mean, low, high = tests[stem][OVER_B]["rank_ic"]
+        return f"{mean:+.3f} ({low:+.3f} to {high:+.3f})"
+
+    def flow(page, steps, top=1.7):
+        width, gap = 2.2, 0.275
+        for at, (head, body) in enumerate(steps):
+            left = 0.6 + at * (width + gap)
+            box = page.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(2.3))
+            box.fill.solid()
+            box.fill.fore_color.rgb = RGBColor.from_string("EAF2F8" if at < 4 else "FBEEE6")
+            box.line.color.rgb = RGBColor.from_string(ACCENT if at < 4 else WARM)
+            frame = box.text_frame
+            frame.word_wrap = True
+            for index, (text, bold, size) in enumerate(((head, True, 17), (body, False, 14))):
+                paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+                run = paragraph.add_run()
+                run.text, run.font.bold, run.font.size = text, bold, Pt(size)
+                run.font.color.rgb = RGBColor.from_string(INK if bold else MUTED)
+            if at:
+                arrow = page.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(left - gap + 0.03), Inches(top + 1.0),
+                                              Inches(gap - 0.06), Inches(0.3))
+                arrow.fill.solid()
+                arrow.fill.fore_color.rgb = RGBColor.from_string("9AA5B1")
+                arrow.line.fill.background()
     rows, quarters = results["12m/logistic/A_quant"]["rows"], results["12m/logistic/A_quant"]["quarters"]
 
-    slide("FinSight: do SEC filings improve stock picks?", [
+    slide("FinSight: can SEC filing text help pick stocks that beat SPY?", [
         "Dean DiCarlo and Nicholas Stanis",
-        "Task:||predict which S&P 500 stocks beat the market, using only information that was public on each past decision date",
+        "Task:||predict which S&P 500 stocks will beat SPY, using only information that was public on each past decision date",
         "Compared:||a price-only model, the same model plus filing word statistics, and the same model plus a local LLM's reading of the filing",
     ], notes="30 seconds. Name the task and the three-way comparison.")
     slide("Research question", [
-        "Question:||across S&P 500 companies, does annual-report text improve the prediction of which stocks beat SPY, beyond what price features already predict?",
-        "Incremental, not standalone:||the text has to add to a quantitative baseline scored on the same stocks and dates",
+        "Question:||can qualitative information from SEC filings improve a point-in-time model's ability to pick stocks that beat SPY?",
+        "Augment, not replace:||the text has to add to a quantitative model scored on the same stocks and dates",
         "Two layers:||do filings matter at all (word statistics), and does an LLM add anything over word statistics?",
-        "Constraint:||every input must have been public before the decision-day market open",
+        "Point-in-time:||every input must have been public before the decision-day market open, and models train only on outcomes already known",
     ], notes="State the question as incremental value.")
     slide("Why it matters, and the course connection", [
         "For an investor:||an LLM reading filings is only useful if it knows something prices do not already show",
@@ -119,19 +169,31 @@ def main():
                  ["Resolved to prices and filings", "16,138"], ["Used by every model", f"{data['rows_modeled']:,}"],
                  ["Issuers / 10-K filings", "561 / 5,747"], ["Test quarters / test rows", f"{quarters} / {rows:,}"]],
           7.8, 2.0, 5.0, 3.6)
-    page = slide("Method: one company-date, end to end", [
-        "1. Membership:||is the company in the S&P 500 on the day before the decision?",
-        "2. Prices:||momentum, volatility, volume and drawdown from closes before the decision",
-        "3. Filing:||newest 10-K already public; extract Risk Factors",
-        "4a. Word statistics:||negative and uncertain word share, length, similarity to last year",
-        "4b. LLM:||shown up to 8 changed passages; returns worse / same / better, severity, and passage citations",
-        "5. Classifier:||probability the stock beats SPY over 3 or 12 months",
-    ], size=20, notes="Walk one row: e.g. a company on 2023-01-03 uses its early-2022 10-K, not the one filed weeks later.")
+    page = slide("Method: one company-date, end to end",
+                 notes="Walk one row: a company on 2023-01-03 uses its early-2022 10-K, not the one filed weeks later.")
+    flow(page, [("1. Membership", "Was the company in the S&P 500 the day before the decision?"),
+                ("2. Prices", "Momentum, volatility, volume and drawdown from closes before the decision"),
+                ("3. Filing", "Newest 10-K already public; extract Risk Factors and MD&A"),
+                ("4. Text signal", "Word statistics, or a local LLM's cited scores"),
+                ("5. Classifier", "Probability the stock beats SPY over 3 or 12 months")])
+    frame = page.shapes.add_textbox(Inches(0.6), Inches(4.4), Inches(12.1), Inches(2.8)).text_frame
+    frame.word_wrap = True
+    for index, (head, tail) in enumerate([
+            ("Word statistics:", "negative and uncertain word share, length, similarity to last year's Risk Factors"),
+            ("LLM (Qwen 2.5 7B, local GPU):", "labels each changed risk passage as event, hypothetical or boilerplate; scores "
+             "revenue, profitability, liquidity and outlook from -2 to +2, each with a cited passage"),
+            ("Guardrail:", "a score with no citation, or citing a passage not shown, is dropped as missing")]):
+        paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+        for text, bold in ((head + " ", True), (tail, False)):
+            run = paragraph.add_run()
+            run.text, run.font.bold, run.font.size = text, bold, Pt(18)
+            run.font.color.rgb = RGBColor.from_string(INK if bold else MUTED)
+        paragraph.space_after = Pt(10)
     page = slide("Method: three models, one evaluation", [], notes="2 minutes for slides 5-6.")
     table(page, [["Model", "Inputs", "What it answers"],
                  ["A  Quant", "8 price features", "Baseline to beat"],
                  ["B  Quant + filing stats", "A + 7 Risk Factors statistics, no language model", "Do filings matter at all?"],
-                 ["C  Quant + LLM", "A + cited LLM reading of changed passages", "Does an LLM add anything over B?"]],
+                 ["C  Quant + filing stats + LLM", "B + cited LLM reading of the filing", "Does an LLM add anything over word counting?"]],
           0.6, 1.5, 12.1, 2.2, 17)
     frame = page.shapes.add_textbox(Inches(0.6), Inches(4.0), Inches(12.1), Inches(3.2)).text_frame
     frame.word_wrap = True
@@ -139,38 +201,41 @@ def main():
             "Training: for each test quarter (2019-2024), fit only on earlier decisions whose outcome was already known",
             "Metric: rank IC, the correlation between a model's ranking and realised return versus SPY, per quarter; "
             "plus top-fifth minus bottom-fifth return",
-            "Controls: industry indicators in both models; for the LLM, a rerun with company names and years masked",
-            "Constraint: identical rows for every model; LLM answers that cite a passage not shown are discarded"]):
+            "Controls: industry indicators in every model; the LLM reads text with company names and years masked, then again with them",
+            "Constraint: identical rows for every model; the final LLM test was fixed in writing before its readings were joined to returns"]):
         paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
         paragraph.text, paragraph.font.size, paragraph.space_after = line, Pt(19), Pt(10)
         paragraph.font.color.rgb = RGBColor.from_string(INK)
-    page = slide("Results: filing statistics add a little", [
+    page = slide("Results: filing statistics add a little, mostly industry", [
         f"Same {rows:,} stock-quarters, {quarters} test quarters, logistic model",
         f"Price features alone:||rank IC {ic('3m/logistic/A_quant')} at 3 months; indistinguishable from zero",
-        f"Plus filing statistics:||rank IC {ic('3m/logistic/B_quant_text')} at 3 months, "
+        f"Plus filing statistics:||rank IC {ic('3m/logistic/B_quant_text')}, "
         f"better in {results['3m/logistic/B_quant_text_minus_A_quant']['quarters_better']} of {quarters} quarters",
-        "Top minus bottom fifth:||no return spread is distinguishable from zero for any model",
-        "Model C:||next slide; scored on a 100-company subset",
-    ], width=5.6, size=17, notes="1 minute. Blue is A, orange is B. Intervals are a bootstrap over test quarters.")
-    page.shapes.add_picture(str(OUT / "deck-rank-ic.png"), Inches(6.3), Inches(2.0), width=Inches(6.8))
-    page = slide("Results: mostly industry, and one miss", [
-        f"Industry control:||the gain of B over A falls from {gain('3m/logistic/B_quant_text_minus_A_quant'):+.3f} to "
+        f"With industry controls:||the gain falls from {gain('3m/logistic/B_quant_text_minus_A_quant'):+.3f} to "
         f"{gain('3m/logistic/B_industry_text_minus_A_industry'):+.3f} at 3 months and from "
         f"{gain('12m/logistic/B_quant_text_minus_A_quant'):+.3f} to {gain('12m/logistic/B_industry_text_minus_A_industry'):+.3f} at 12 months",
-        "Model C (LLM):||100 companies, 1,953 test stock-quarters, masked text. Gain over A is +0.001 at 3 months and +0.013 at 12 months (logistic); boosted trees show none",
-        "Why so little:||Qwen 7B answered 'worse, severity 2' for 82% of filings",
-        "Second prompt:||per-passage risk labels and cited MD&A scores. Answers now vary, but the gain over A is -0.035 at 3 months and -0.032 at 12 months",
-        "Leakage check:||named and masked readings agree on 96% of filings, so names and years do not drive it",
-        "A miss:||Enphase (ENPH), 2024Q4. Model B ranked it in the top 2% on volatility, drawdown and industry; it trailed SPY by 85 points",
-    ], width=6.4, size=16, notes="1 minute. LLM numbers: docs/sp500-three-model.md, Results for C and Results for the second prompt. The ENPH row is in outputs/sp500/scores.csv.")
-    page.shapes.add_picture(str(OUT / "deck-gain.png"), Inches(7.2), Inches(2.0), width=Inches(5.8))
+        "Beating SPY:||no top-fifth minus bottom-fifth return spread is distinguishable from zero for any model",
+        "A miss:||Enphase, 2024Q4. Model B ranked it in the top 2%; it trailed SPY by 85 points",
+    ], width=5.6, size=16, notes="1 minute. Blue is A, orange is B. Intervals are a bootstrap over test quarters. The ENPH row is in outputs/sp500/scores.csv.")
+    page.shapes.add_picture(str(OUT / "deck-rank-ic.png"), Inches(6.3), Inches(2.0), width=Inches(6.8))
+    held = tests["llm2-rest-masked"]["12m/logistic/D_industry_text_llm"]
+    page = slide("Results: the LLM reading adds nothing measurable", [
+        f"Prompt 1, one verdict per filing:||{over_b('llm-masked')} over B, but Qwen answered 'worse, severity 2' for 82% of filings",
+        f"Prompt 2, nine features:||answers now vary between companies; {over_b('llm2-masked')}, so ranking got worse",
+        f"Held-out test, fixed in advance:||one feature, the mean MD&A score, on 425 companies not read before "
+        f"({held['rows']:,} stock-quarters): {over_b('llm2-rest-masked')}. No effect",
+        "The score alone:||12-month rank IC +0.037 (-0.002 to +0.076); prices and word statistics already cover it",
+        "Leakage check:||with names and years left in, scores correlate 0.91 with the masked ones and the gain is +0.003",
+    ], width=6.3, size=16, notes="1 minute. All gains are 12-month rank IC over Model B, logistic, masked text, industry controls on. "
+       "Details: docs/sp500-three-model.md.")
+    page.shapes.add_picture(str(OUT / "deck-llm.png"), Inches(7.1), Inches(2.0), width=Inches(5.9))
     slide("Reflection", [
-        "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models and real filings",
-        "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and an LLM that may remember 2019-2024",
+        "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models, real filings and 9,660 LLM readings",
+        "Answer to the question:||filing text helps ranking a little, mostly as an industry signal; a 7B model's reading adds nothing on top; nothing here beats SPY as a portfolio",
+        "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and annual reports that are months old when used",
         "What we would not claim:||that any of this is a trading strategy",
-        "Held-out test:||one feature, the mean MD&A score, fixed in advance and read on 425 other companies (7,735 test stock-quarters). 12-month gain over B is +0.002 (-0.000 to +0.004): no effect",
         "Next experiment:||a stronger model, fresher filings (10-Q, 8-K), and filings dated after the model's training cutoff",
-    ], notes="1 minute.")
+    ], size=20, notes="1 minute.")
     deck.save(OUT / "finsight-final-presentation.pptx")
 
 
