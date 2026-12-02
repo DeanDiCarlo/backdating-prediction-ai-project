@@ -17,3 +17,5 @@ Admin decisions for the held-out run described in `overnight-run-plan.md`.
   unattended after the observer's first OK at 21:42. Nothing went wrong, but the monitoring did not work as planned.
 - 08:55 Named text started by hand as the leakage check. Masked readings copied to the VM (SHA-256 matches) and
   scored: primary result +0.002 (-0.000 to +0.004), no effect.
+- 12:39 Named text finished: 3,279 readings, no stall, none rejected. Copied to the VM (SHA-256 matches); masked
+  features regenerate byte-identical from the combined file. Scored 13:05.

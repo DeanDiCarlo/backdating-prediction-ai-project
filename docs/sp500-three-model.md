@@ -210,7 +210,23 @@ quarters, industry controls on. Evidence: `docs/evidence/sp500-llm2-rest-reading
   +0.061 on the first 100 issuers shrank and no longer excludes zero.
 - No top-minus-bottom return spread improves; with boosted trees over B it falls by 1.3 points at 12 months
   (-2.4 to -0.2).
-- The named-text run for the leakage check had not been scored when this was written.
+
+Leakage check, named text: the same 3,279 filings read with company names and years left in (3 h 45 min, none
+rejected, 18.4% of scores dropped). Test set: 7,732 stock-quarters.
+
+| Rank IC gain from adding the mean MD&A score, named text | 3-month | 12-month |
+| --- | --- | --- |
+| Logistic, over B | +0.001 (-0.000 to +0.003), 18/24 | +0.003 (+0.000 to +0.005), 15/24 |
+| Logistic, over A | +0.002 (-0.001 to +0.004), 15/24 | +0.005 (+0.001 to +0.008), 17/24 |
+| Boosted trees, over B | -0.007 (-0.014 to -0.000), 10/24 | -0.003 (-0.010 to +0.004), 9/24 |
+| Boosted trees, over A | -0.004 (-0.015 to +0.008), 11/24 | -0.009 (-0.018 to -0.000), 11/24 |
+
+- Named and masked readings give the same score on 83% of revenue, 81% of profitability, 85% of liquidity and 76% of
+  outlook answers; the two mean scores correlate at 0.91. The named score on its own has a 12-month rank IC of
+  +0.038 (-0.004 to +0.081), against +0.037 masked.
+- With names, the logistic gains are slightly larger and two intervals just exclude zero, while boosted trees get
+  worse. The gains are a few thousandths either way; names and years are not producing an effect that masking hides,
+  and the named run is not the primary test.
 
 ## Reproduce
 
