@@ -1,8 +1,8 @@
 {
- "written_at": "2026-12-02T15:55:38+00:00",
+ "written_at": "2026-12-02T16:15:41+00:00",
  "readable_pairs": 3279,
  "phase": "named",
- "seconds_since_last_reading": 0,
+ "seconds_since_last_reading": 2,
  "masked": {
   "done": 3279,
   "rejected": 0,
@@ -29,10 +29,10 @@
   }
  },
  "named": {
-  "done": 1803,
+  "done": 2093,
   "rejected": 0,
   "rejected_share": 0.0,
-  "scores_dropped_share": 0.1776,
+  "scores_dropped_share": 0.1751,
   "no_usable_score_share": 0.0865,
   "top_profile": [
    [
@@ -45,16 +45,16 @@
   ],
   "risk_lists_dropped": 0,
   "score_counts": {
-   "-1": 1044,
-   "-2": 225,
-   "0": 1032,
-   "1": 1864,
-   "2": 829,
-   "None": 2218
+   "-1": 1182,
+   "-2": 257,
+   "0": 1225,
+   "1": 2194,
+   "2": 961,
+   "None": 2553
   }
  },
  "gpu": {
-  "utilization": 72,
+  "utilization": 92,
   "memory_mib": 5163,
   "temperature_c": 61
  },
