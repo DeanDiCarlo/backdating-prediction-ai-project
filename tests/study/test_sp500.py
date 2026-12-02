@@ -180,3 +180,27 @@ def test_portfolio_path_holds_equal_weight_from_open_to_open():
     values, final = portfolio.path(opens, close, ["A", "B", "C"], 0, 2)
     assert list(values.round(4)) == [1.0, 0.9667, 0.8667]  # C stops trading and keeps its last price, 9
     assert list(final) == [1.2, 0.5, 0.9]
+
+
+def test_review_compares_blind_answers_with_the_model(tmp_path):
+    from finsight.sp500 import review
+
+    packet = [{"accession": f"a{n}", "masked": {"mda": ["Revenue rose."], "risk": ["A plant closed."]}} for n in range(40)]
+    reading = {"risk": ["adverse_event"], **{name: {"score": 1, "cite": [1]} for name in review.DIMENSIONS}}
+    reading["liquidity"] = {"score": None, "cite": []}
+    (tmp_path / "p.jsonl").write_text("\n".join(map(json.dumps, packet)), encoding="utf-8")
+    (tmp_path / "r.jsonl").write_text("\n".join(json.dumps({"accession": row["accession"], "variant": "masked", "answer": reading})
+                                                for row in packet), encoding="utf-8")
+    review.sample(tmp_path / "out", tmp_path / "p.jsonl", tmp_path / "r.jsonl")
+    assert "adverse_event" not in (tmp_path / "out" / "packet-dean.md").read_text(encoding="utf-8")  # the packet is blind
+    for reviewer, score in (("dean", "1"), ("nick", "-1")):
+        sheet = tmp_path / "out" / f"sheet-{reviewer}.csv"
+        rows = list(csv.reader(sheet.open(encoding="utf-8")))
+        for row in rows[1:]:
+            row[3] = {"liquidity": "none", "R1": "hypothetical"}.get(row[2], score)
+        with sheet.open("w", newline="", encoding="utf-8") as file:
+            csv.writer(file).writerows(rows)
+    found = review.compare(tmp_path / "out")
+    assert found["mda"] == {"answers": 200, "exact_agreement_with_model": 125, "shared_answers": 40, "reviewers_agree": 10,
+                            "within_one_point": 75, "opposite_sign": 75, "both_scored": 150}
+    assert found["risk"]["exact_agreement_with_model"] == 0 and found["risk"]["reviewers_agree"] == 10

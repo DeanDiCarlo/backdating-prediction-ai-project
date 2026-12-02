@@ -18,7 +18,7 @@ def fetch(url, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "model", "portfolio",
+    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "model", "portfolio", "review-sample", "review-compare",
                                           "llm-packet", "llm-read", "llm-features",
                                           "llm2-packet", "llm2-read", "llm2-features"])
     parser.add_argument("--endpoint", default="http://localhost:11434/v1", help="OpenAI-compatible base URL")
@@ -63,6 +63,13 @@ def main():
         for scores in sorted(OUT.glob("scores*.csv")):
             portfolio.run(OUT / scores.name.replace("scores", "portfolio").replace(".csv", ".json"), scores,
                           RAW / "prices.csv", rates)
+    elif args.stage.startswith("review"):
+        from finsight.sp500 import review
+        folder = Path("docs/evidence/review")
+        if args.stage == "review-sample":
+            review.sample(folder, OUT / "llm2-rest-packet.jsonl", OUT / "llm2-rest-readings.jsonl")
+        else:
+            print(review.compare(folder))
     elif args.stage.startswith("llm2"):
         from finsight.sp500 import llm2
         rest = args.sample == "rest"

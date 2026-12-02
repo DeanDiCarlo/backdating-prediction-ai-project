@@ -228,6 +228,89 @@ rejected, 18.4% of scores dropped). Test set: 7,732 stock-quarters.
   worse. The gains are a few thousandths either way; names and years are not producing an effect that masking hides,
   and the named run is not the primary test.
 
+## Portfolio backtest
+
+`python -m finsight.sp500 portfolio` turns the saved walk-forward scores into portfolios. At each of the 24 test
+decisions (2019-01-02 to 2024-10-01) it buys the top fifth of stocks by the 3-month score at the open, equal weight,
+and sells at the next decision's open (last exit 2025-01-02). SPY is bought and sold at the same opens. Returns use
+dividend-adjusted Yahoo prices and are gross of costs. Sharpe uses the 3-month Treasury bill rate (FRED DTB3).
+Output: `outputs/sp500/portfolio*.json` and the daily value of each portfolio in the matching `.csv`.
+
+Full universe, logistic scores, about 86 holdings per quarter out of about 434:
+
+| Portfolio | Annual return | Volatility | Sharpe | Max drawdown | Mean quarterly return minus SPY (95% interval) | Quarters ahead of SPY |
+| --- | --- | --- | --- | --- | --- | --- |
+| SPY | 17.5% | 19.8% | 0.79 | -33.7% | | |
+| All modeled stocks, equal weight | 14.6% | 21.0% | 0.64 | -38.7% | -0.5 pts (-1.8 to +0.8) | 10 of 24 |
+| A, top fifth | 19.2% | 23.8% | 0.76 | -32.9% | +0.5 pts (-1.1 to +2.4) | 12 of 24 |
+| B, top fifth | 19.2% | 23.2% | 0.77 | -33.7% | +0.5 pts (-0.9 to +2.1) | 12 of 24 |
+| A with industry, top fifth | 16.5% | 22.3% | 0.69 | -32.3% | -0.1 pts (-1.4 to +1.3) | 12 of 24 |
+| B with industry, top fifth | 16.8% | 22.3% | 0.70 | -33.4% | +0.0 pts (-1.3 to +1.4) | 12 of 24 |
+
+- No portfolio is distinguishable from SPY. The A and B portfolios end with a higher return, with more volatility
+  and a slightly lower Sharpe ratio, and they beat SPY in exactly half of the quarters.
+- Equal-weighting the whole universe trailed SPY by 2.9 points a year, because SPY is weighted by company size and
+  the largest companies led this period. Against that fairer yardstick the A and B portfolios earned about 1.0 point
+  more per quarter; only B's interval excludes zero (+0.06 to +2.1 pts), and it is one of eight such comparisons.
+- 49% of the stocks held by B beat SPY over their quarter, against 47% of all modeled stocks.
+- Turnover is 59% to 67% of names per rebalance without industry controls. At 0.1% per trade that costs about
+  0.5 points a year, which is not deducted above.
+- Boosted-tree portfolios are in `portfolio.json`; none is distinguishable from SPY either.
+
+Held-out LLM sample (425 issuers, about 64 holdings per quarter out of about 322, logistic, industry controls):
+
+| Portfolio | Annual return | Volatility | Sharpe | Max drawdown | Mean quarterly return minus SPY (95% interval) |
+| --- | --- | --- | --- | --- | --- |
+| B, top fifth | 18.9% | 22.3% | 0.78 | -32% | +0.4 pts (-0.9 to +1.8) |
+| B plus the mean MD&A score, top fifth | 18.5% | 22.3% | 0.76 | -32% | +0.4 pts (-1.1 to +1.8) |
+
+Adding the LLM score changes almost none of the holdings, so the two portfolios are nearly the same.
+
+Limits: one six-year period that was mostly a rising market; stocks without Yahoo prices are missing, which
+flatters every stock portfolio relative to SPY; a stock that stops trading mid-quarter is held at its last price.
+
+## Two LLM case studies
+
+Both come from the held-out sample (masked text, logistic, industry controls, 12-month horizon). They were picked
+after returns were known, from the 12 filings whose rank the LLM score moved the most in each direction, so they
+illustrate the mechanism and are not evidence of an effect. "Rank" is the percentile within that quarter's stocks;
+higher means the model thinks the stock is more likely to beat SPY. Passages are quoted as the model saw them.
+
+### Where the reading helped: VF Corp, decision 2023-07-03
+
+- Filing: 10-K for the year ended 2023-04-01, accession `0000103379-23-000006`, public from 2023-05-26.
+  <https://www.sec.gov/Archives/edgar/data/103379/000010337923000006/vfc-20230401.htm>
+- Reading: revenue -1 (cites M3, M4), profitability -2 (cites M5, M6); liquidity and outlook were dropped for
+  having no citation. Mean score -1.5.
+- M5: "Gross margin decreased 200 basis points to 52.5% ... primarily driven by higher promotional activity, and
+  higher material and labor costs".
+- M6: "Earnings per share decreased to $0.31 ... from $3.10 ... The most significant individual driver of the
+  decrease was the Supreme reporting unit goodwill and intangible asset impairment charges, which totaled $735.0
+  million".
+- Effect: rank fell from the 65th to the 56th percentile. Over the next 12 months the stock trailed SPY by 56 points.
+- Why it worked: the passages state results in numbers, and the scores follow from them.
+
+### Where the reading hurt: Hilton, decision 2023-01-03
+
+- Filing: 10-K for 2021, accession `0001585689-22-000013`, public from 2022-02-17, so 10 months old when used.
+  <https://www.sec.gov/Archives/edgar/data/1585689/000158568922000013/hlt-20211231.htm>
+- Reading: revenue -2 (cites M2), profitability -2 (cites M2, M4), outlook -1 (cites M1, M3). Mean score -1.67.
+- M2, the only support for "revenue fell sharply": "declines in consumer demand due to adverse general economic
+  conditions ... can reduce the amount of management and franchise fee revenues we are able to generate ... As a
+  result of the COVID-19 pandemic, several of these factors ... had a significant effect on global economic
+  conditions and consumer demand".
+- M4: "If we are unable to decrease these costs significantly or rapidly when demand for our hotels decreases, the
+  resulting decline in our revenues can have an adverse effect on our net cash flows, margins and profits."
+- Effect: rank fell from the 60th to the 50th percentile, the largest move in the sample. Over the next 12 months
+  the stock beat SPY by 17 points.
+- Why it failed, in two steps. The passage picker chose Hilton's general "factors affecting our business" text,
+  which contains no result for the year. The model then scored descriptions of what could reduce revenue as if
+  revenue had fallen, and its citations passed validation because the passages exist. Validation checks that a cited
+  passage was shown, not that it supports the score. The filing was also 10 months old.
+
+Even these largest cases move a stock by about 10 percentile points, which fits the finding that the score changes
+rankings very little.
+
 ## Reproduce
 
 ```
