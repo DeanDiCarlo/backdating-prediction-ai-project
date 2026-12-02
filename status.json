@@ -1,8 +1,8 @@
 {
- "written_at": "2026-12-02T14:55:29+00:00",
+ "written_at": "2026-12-02T15:15:32+00:00",
  "readable_pairs": 3279,
  "phase": "named",
- "seconds_since_last_reading": 1,
+ "seconds_since_last_reading": 0,
  "masked": {
   "done": 3279,
   "rejected": 0,
@@ -29,11 +29,11 @@
   }
  },
  "named": {
-  "done": 914,
+  "done": 1210,
   "rejected": 0,
   "rejected_share": 0.0,
-  "scores_dropped_share": 0.1671,
-  "no_usable_score_share": 0.1061,
+  "scores_dropped_share": 0.1705,
+  "no_usable_score_share": 0.0992,
   "top_profile": [
    [
     null,
@@ -41,22 +41,22 @@
     null,
     null
    ],
-   0.1061
+   0.0992
   ],
   "risk_lists_dropped": 0,
   "score_counts": {
-   "-1": 552,
-   "-2": 125,
-   "0": 507,
-   "1": 914,
-   "2": 418,
-   "None": 1140
+   "-1": 692,
+   "-2": 155,
+   "0": 686,
+   "1": 1258,
+   "2": 561,
+   "None": 1488
   }
  },
  "gpu": {
-  "utilization": 71,
+  "utilization": 100,
   "memory_mib": 5163,
-  "temperature_c": 63
+  "temperature_c": 61
  },
  "runner_log_tail": [
   "2026-12-01T21:37:28-05:00 phase masked start",
