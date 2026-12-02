@@ -168,7 +168,8 @@ def main():
         "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models and real filings",
         "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and an LLM that may remember 2019-2024",
         "What we would not claim:||that any of this is a trading strategy",
-        "Next experiment:||one feature, the mean MD&A score, tested on the 461 companies not yet read; then a stronger model and filings dated after its training cutoff",
+        "Held-out test:||one feature, the mean MD&A score, fixed in advance and read on 425 other companies (7,735 test stock-quarters). 12-month gain over B is +0.002 (-0.000 to +0.004): no effect",
+        "Next experiment:||a stronger model, fresher filings (10-Q, 8-K), and filings dated after the model's training cutoff",
     ], notes="1 minute.")
     deck.save(OUT / "finsight-final-presentation.pptx")
 

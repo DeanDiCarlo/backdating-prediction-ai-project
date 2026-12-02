@@ -186,8 +186,31 @@ Test set: 1,930 stock-quarters, 24 quarters, industry controls on. Rank IC gain,
   relation to later returns (mean quarterly rank IC within +/-0.02), while the mean MD&A score has +0.061 (masked)
   and +0.045 (named) at 12 months and about +0.03 at 3 months. Overlapping 12-month windows overstate how
   reliable those figures are.
-- The test this suggests, to be run on the 461 issuers not yet read so that it is not fitted to this sample: one
-  feature, the mean MD&A score, added to A and to B.
+- The test this suggests, on issuers not yet read so that it is not fitted to this sample: one feature, the mean
+  MD&A score, added to A and to B. It was fixed in `docs/overnight-run-plan.md` before the run; results follow.
+
+## Held-out test of the mean MD&A score (425 other issuers)
+
+Same prompt, unchanged, on every issuer outside the first 100: 3,346 filing pairs, 3,279 with a passage to read,
+masked text, read in 3 h 43 min with no restart. No reading was rejected; 18.0% of individual scores were dropped
+and 7.5% of filings kept no score. Readings were not joined to returns until the run had finished. The only LLM
+feature is `llm_mda_mean`; the risk labels are recorded but unused. Test set: 7,735 stock-quarters, 402 issuers, 24
+quarters, industry controls on. Evidence: `docs/evidence/sp500-llm2-rest-readings.jsonl`.
+
+| Rank IC gain from adding the mean MD&A score | 3-month | 12-month |
+| --- | --- | --- |
+| Logistic, over B (**primary at 12 months**) | -0.000 (-0.001 to +0.001), 7/24 | **+0.002 (-0.000 to +0.004), 13/24** |
+| Logistic, over A | +0.000 (-0.001 to +0.002), 13/24 | +0.003 (-0.000 to +0.007), 16/24 |
+| Boosted trees, over B | +0.000 (-0.008 to +0.009), 9/24 | +0.001 (-0.007 to +0.009), 12/24 |
+| Boosted trees, over A | +0.001 (-0.006 to +0.008), 13/24 | +0.002 (-0.009 to +0.013), 10/24 |
+
+- Primary result: the interval includes zero, so by the rule set in advance this is reported as no effect.
+- The score on its own, not through a model: mean quarterly rank IC with the 12-month excess return is +0.037
+  (-0.002 to +0.076), positive in 13 of 24 quarters, and +0.026 (-0.011 to +0.061) at 3 months. The exploratory
+  +0.061 on the first 100 issuers shrank and no longer excludes zero.
+- No top-minus-bottom return spread improves; with boosted trees over B it falls by 1.3 points at 12 months
+  (-2.4 to -0.2).
+- The named-text run for the leakage check had not been scored when this was written.
 
 ## Reproduce
 
