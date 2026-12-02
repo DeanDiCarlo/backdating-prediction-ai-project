@@ -167,3 +167,16 @@ def test_second_reading_keeps_supported_parts_and_names_what_it_drops():
     assert "There are 1 R passages and 2 M passages" in llm2.prompt({"risk": ["a"], "mda": ["b", "c"]})
     assert llm2.discussion("Revenue increased 12% compared to the prior year on higher demand across all of our segments " * 3
                            + "\n\nThis report contains forward-looking statements about revenue growth and other matters " * 3)
+
+
+def test_portfolio_path_holds_equal_weight_from_open_to_open():
+    import pandas as pd
+
+    from finsight.sp500 import portfolio
+
+    days = ["d0", "d1", "d2"]
+    opens = pd.DataFrame({"A": [10.0, 11, 12], "B": [10.0, 10, 5], "C": [10.0, None, None]}, index=days)
+    close = pd.DataFrame({"A": [11.0, 12, 12], "B": [10.0, 8, 5], "C": [9.0, None, None]}, index=days)
+    values, final = portfolio.path(opens, close, ["A", "B", "C"], 0, 2)
+    assert list(values.round(4)) == [1.0, 0.9667, 0.8667]  # C stops trading and keeps its last price, 9
+    assert list(final) == [1.2, 0.5, 0.9]

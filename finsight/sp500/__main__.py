@@ -18,7 +18,7 @@ def fetch(url, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "model",
+    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "model", "portfolio",
                                           "llm-packet", "llm-read", "llm-features",
                                           "llm2-packet", "llm2-read", "llm2-features"])
     parser.add_argument("--endpoint", default="http://localhost:11434/v1", help="OpenAI-compatible base URL")
@@ -55,6 +55,14 @@ def main():
             if (OUT / f"{stem}-{args.variant}.csv").exists():
                 model.run(OUT / f"results-{stem}-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
                           OUT / f"{stem}-{args.variant}.csv")
+    elif args.stage == "portfolio":
+        from finsight.sp500 import portfolio
+        rates = RAW / "dtb3.csv"
+        if not rates.exists():
+            rates.write_bytes(urlopen(portfolio.RISK_FREE_URL, timeout=60).read())
+        for scores in sorted(OUT.glob("scores*.csv")):
+            portfolio.run(OUT / scores.name.replace("scores", "portfolio").replace(".csv", ".json"), scores,
+                          RAW / "prices.csv", rates)
     elif args.stage.startswith("llm2"):
         from finsight.sp500 import llm2
         rest = args.sample == "rest"
