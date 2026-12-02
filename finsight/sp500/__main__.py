@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--model", default="qwen2.5:7b-instruct")
     parser.add_argument("--variant", choices=["named", "masked"], default="named")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--sample", choices=["first", "rest"], default="first",
+                        help="llm2 only: the first 100 issuers, or the held-out rest scored on llm_mda_mean alone")
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
     if args.stage == "universe":
@@ -49,18 +51,22 @@ def main():
         if (OUT / f"llm-{args.variant}.csv").exists():
             model.run(OUT / f"results-llm-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
                       OUT / f"llm-{args.variant}.csv")
-        if (OUT / f"llm2-{args.variant}.csv").exists():
-            model.run(OUT / f"results-llm2-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
-                      OUT / f"llm2-{args.variant}.csv")
+        for stem in ("llm2", "llm2-rest"):
+            if (OUT / f"{stem}-{args.variant}.csv").exists():
+                model.run(OUT / f"results-{stem}-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
+                          OUT / f"{stem}-{args.variant}.csv")
     elif args.stage.startswith("llm2"):
         from finsight.sp500 import llm2
+        rest = args.sample == "rest"
+        stem = OUT / ("llm2-rest" if rest else "llm2")
+        packet, readings = stem.with_name(stem.name + "-packet.jsonl"), stem.with_name(stem.name + "-readings.jsonl")
         if args.stage == "llm2-packet":
-            llm2.packet(OUT / "llm2-packet.jsonl", RAW, OUT / "text.csv", RAW / "tickers.json")
+            llm2.packet(packet, RAW, OUT / "text.csv", RAW / "tickers.json", rest=rest)
         elif args.stage == "llm2-read":
-            llm2.read(OUT / "llm2-packet.jsonl", OUT / "llm2-readings.jsonl", args.endpoint, args.model, limit=args.limit,
-                      variants=(args.variant,))
+            llm2.read(packet, readings, args.endpoint, args.model, limit=args.limit, variants=(args.variant,))
         else:
-            llm2.features(OUT / f"llm2-{args.variant}.csv", OUT / "llm2-readings.jsonl", OUT / "text.csv", variant=args.variant)
+            llm2.features(stem.with_name(f"{stem.name}-{args.variant}.csv"), readings, OUT / "text.csv", variant=args.variant,
+                          only={"llm_mda_mean"} if rest else None)
     else:
         from finsight.sp500 import llm
         if args.stage == "llm-packet":

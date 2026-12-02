@@ -56,7 +56,8 @@ def discussion(body):
     return [" ".join(p.split()[:MDA_WORDS]) for p in chosen[:MDA_PASSAGES]]
 
 
-def packet(output, root, text_path, tickers_path):
+def packet(output, root, text_path, tickers_path, *, rest=False):
+    """The first packet's 100 issuers, or with `rest` every other issuer (the held-out sample)."""
     titles = {str(row["cik_str"]).zfill(10): row for row in json.loads(tickers_path.read_text(encoding="utf-8")).values()}
     with text_path.open(encoding="utf-8", newline="") as stream:
         pairs = sorted({(row["cik"], row["accession"], row["prior_accession"])
@@ -65,7 +66,7 @@ def packet(output, root, text_path, tickers_path):
     count = 0
     with output.open("w", encoding="utf-8", newline="\n") as stream:
         for cik, accession, prior in pairs:
-            if cik not in chosen:
+            if (cik in chosen) == rest:
                 continue
             now, before = (json.loads((root / "sections" / f"{a}.json").read_text(encoding="utf-8"))["sections"]
                            for a in (accession, prior))
@@ -76,7 +77,7 @@ def packet(output, root, text_path, tickers_path):
                                      "named": named, "masked": {k: [mask(t, names) for t in v] for k, v in named.items()}},
                                     ensure_ascii=False) + "\n")
             count += 1
-    write_json(output.with_suffix(".json"), {"sha256": hash_file(output), "pairs": count, "issuers": ISSUERS, "seed": SEED,
+    write_json(output.with_suffix(".json"), {"sha256": hash_file(output), "pairs": count, "sample": "rest" if rest else "first", "first_issuers": ISSUERS, "seed": SEED,
                "mda_passages": MDA_PASSAGES, "mda_words": MDA_WORDS, "system": SYSTEM})
 
 
@@ -152,7 +153,7 @@ def read(packet_path, output, base, model, *, limit=None, variants=VARIANTS):
             print(number + 1, row["ticker"], row["accession"], flush=True)
 
 
-def features(output, readings_path, text_path, *, variant="masked"):
+def features(output, readings_path, text_path, *, variant="masked", only=None):
     """One row per decision and issuer; an invalid answer is missing, an undiscussed dimension is blank."""
     with readings_path.open(encoding="utf-8") as stream:
         answers = {row["accession"]: row["answer"] for row in map(json.loads, stream) if row["variant"] == variant and row["answer"]}
@@ -160,12 +161,14 @@ def features(output, readings_path, text_path, *, variant="masked"):
                *(f"llm_{name}" for name in DIMENSIONS), "llm_mda_mean"]
     with text_path.open(encoding="utf-8", newline="") as source, output.open("w", encoding="utf-8", newline="") as sink:
         writer = csv.writer(sink)
-        writer.writerow(["quarter", "cik", "accession", *columns])
+        keep = [i for i, c in enumerate(columns) if only is None or c in only]
+        writer.writerow(["quarter", "cik", "accession", *(columns[i] for i in keep)])
         for row in csv.DictReader(source):
             answer = answers.get(row["accession"])
             if answer is None:
                 continue
             scores = [answer[name]["score"] for name in DIMENSIONS]
             known = [s for s in scores if s is not None]
-            writer.writerow([row["quarter"], row["cik"], row["accession"], *(answer["risk"].count(kind) if answer["risk"] is not None else "" for kind in KINDS),
-                             *("" if s is None else s for s in scores), round(sum(known) / len(known), 4) if known else ""])
+            values = [*(answer["risk"].count(kind) if answer["risk"] is not None else "" for kind in KINDS),
+                      *("" if s is None else s for s in scores), round(sum(known) / len(known), 4) if known else ""]
+            writer.writerow([row["quarter"], row["cik"], row["accession"], *(values[i] for i in keep)])
