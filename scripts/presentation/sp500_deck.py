@@ -158,16 +158,17 @@ def main():
         f"{gain('3m/logistic/B_industry_text_minus_A_industry'):+.3f} at 3 months and from "
         f"{gain('12m/logistic/B_quant_text_minus_A_quant'):+.3f} to {gain('12m/logistic/B_industry_text_minus_A_industry'):+.3f} at 12 months",
         "Model C (LLM):||100 companies, 1,953 test stock-quarters, masked text. Gain over A is +0.001 at 3 months and +0.013 at 12 months (logistic); boosted trees show none",
-        "Why so little:||Qwen 7B answered 'worse, severity 2' for 82% of filings; 6 of 1,532 answers failed citation checks",
+        "Why so little:||Qwen 7B answered 'worse, severity 2' for 82% of filings",
+        "Second prompt:||per-passage risk labels and cited MD&A scores. Answers now vary, but the gain over A is -0.035 at 3 months and -0.032 at 12 months",
         "Leakage check:||named and masked readings agree on 96% of filings, so names and years do not drive it",
         "A miss:||Enphase (ENPH), 2024Q4. Model B ranked it in the top 2% on volatility, drawdown and industry; it trailed SPY by 85 points",
-    ], width=6.4, size=16, notes="1 minute. LLM numbers: docs/sp500-three-model.md, Results for C. The ENPH row is in outputs/sp500/scores.csv.")
+    ], width=6.4, size=16, notes="1 minute. LLM numbers: docs/sp500-three-model.md, Results for C and Results for the second prompt. The ENPH row is in outputs/sp500/scores.csv.")
     page.shapes.add_picture(str(OUT / "deck-gain.png"), Inches(7.2), Inches(2.0), width=Inches(5.8))
     slide("Reflection", [
         "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models and real filings",
         "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and an LLM that may remember 2019-2024",
         "What we would not claim:||that any of this is a trading strategy",
-        "Next experiment:||a prompt that asks what changed for this company rather than whether risk rose, a stronger model, and filings dated after the model's training cutoff",
+        "Next experiment:||one feature, the mean MD&A score, tested on the 461 companies not yet read; then a stronger model and filings dated after its training cutoff",
     ], notes="1 minute.")
     deck.save(OUT / "finsight-final-presentation.pptx")
 

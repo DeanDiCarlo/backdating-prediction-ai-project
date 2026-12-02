@@ -149,6 +149,46 @@ With named readings the logistic 12-month gains are C − A +0.008 (-0.003 to +0
   (+0.004 to +0.017, 19/24); the count alone gives +0.003 (-0.006 to +0.012). The gain is from the judgment.
 - Twelve gain intervals per variant were examined and none was corrected for multiple comparisons.
 
+## Results for the second prompt (same 100 issuers)
+
+The second prompt (`finsight/sp500/llm2.py`) replaces the single verdict with a label for each changed Risk Factors
+passage (adverse event, favorable event, hypothetical, boilerplate) and scores from -2 to +2, each with citations,
+for revenue, profitability, liquidity and outlook, read from up to six MD&A paragraphs. Design notes:
+`docs/qualitative-signal-architecture.md`.
+
+- Readings: 785 filings per variant from Qwen 2.5 7B on a 3080 Ti, 1,570 in total, none rejected outright. 21 of the
+  806 pairs had no passage to show. Evidence: `docs/evidence/sp500-llm2-readings.jsonl`.
+- Dropped parts (masked): 534 individual scores, 457 for having no citation and 77 for citing a passage not shown;
+  19 risk lists with the wrong number of labels. A dropped part is missing, not neutral.
+- The prompt was revised once after a 38-filing pilot in which 18 answers were rejected
+  (`docs/evidence/sp500-llm2-pilot1-readings.jsonl`). The pilot looked at answers only, before any join to returns.
+- Spread (masked): revenue -2/-1/0/+1/+2 = 56/109/71/211/208, profitability 20/178/133/246/74,
+  outlook 0/78/137/307/22; liquidity was scored for only 263 filings. Risk labels: 45% adverse event, 33%
+  hypothetical, 21% boilerplate, 24 favorable events in 4,827 passages. The 45% share looks too high to be right
+  and has not been checked by hand.
+- Named vs masked: the same score on 78% to 86% of filings per dimension, the same label on 85% of passages. That is
+  lower than the first prompt's 96%, which is expected when answers are no longer nearly constant.
+
+Test set: 1,930 stock-quarters, 24 quarters, industry controls on. Rank IC gain, mean and 95% interval:
+
+| Comparison | Variant | 3-month | 12-month |
+| --- | --- | --- | --- |
+| Logistic C - A | masked | -0.035 (-0.072 to +0.003), 9/24 | -0.032 (-0.056 to -0.009), 7/24 |
+| Logistic D - B | masked | -0.029 (-0.062 to +0.007), 7/24 | -0.022 (-0.040 to -0.005), 8/24 |
+| Boosted trees C - A | masked | -0.001 (-0.041 to +0.040), 12/24 | -0.028 (-0.065 to +0.007), 9/24 |
+| Logistic C - A | named | -0.040 (-0.074 to -0.004), 9/24 | -0.009 (-0.042 to +0.024), 12/24 |
+| Logistic D - B | named | -0.031 (-0.063 to +0.004), 5/24 | -0.010 (-0.043 to +0.024), 9/24 |
+| Boosted trees C - A | named | -0.009 (-0.051 to +0.034), 12/24 | -0.033 (-0.071 to +0.004), 9/24 |
+
+- The answers now differ between companies, and the model ranks stocks worse with them than without them. Adding
+  nine noisy features to about 900 training rows is the likely cause; that explanation is not tested.
+- Exploratory, after the result was seen, so not evidence: taken one at a time, the risk-label counts have no
+  relation to later returns (mean quarterly rank IC within +/-0.02), while the mean MD&A score has +0.061 (masked)
+  and +0.045 (named) at 12 months and about +0.03 at 3 months. Overlapping 12-month windows overstate how
+  reliable those figures are.
+- The test this suggests, to be run on the 461 issuers not yet read so that it is not fitted to this sample: one
+  feature, the mean MD&A score, added to A and to B.
+
 ## Reproduce
 
 ```
