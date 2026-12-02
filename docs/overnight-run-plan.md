@@ -3,7 +3,7 @@
 ## What is being tested, fixed before the run
 
 - Prompt: `finsight/sp500/llm2.py` exactly as used on the first 100 issuers. No wording changes.
-- Sample: the 425 issuers with a filing pair that were not in the first 100 (3,346 filing pairs). None of their
+- Sample: the 425 issuers with a filing pair that were not in the first 100 (3,346 filing pairs, 3,279 with a passage to read). None of their
   readings or model results have been seen.
 - Feature: one, `llm_mda_mean` (mean of the cited MD&A scores). Risk labels are recorded but not used.
 - Comparison: A + feature vs A, and B + feature vs B, industry controls on, same walk-forward split.
@@ -38,7 +38,7 @@ branch, so it keeps reporting even if the connection to the laptop drops, and it
 | Heartbeat age | over 20 minutes | over 40 minutes |
 | Pace | under 8 readings a minute for 20 minutes | no new reading in 30 minutes after a restart |
 | Whole readings rejected | over 2% | over 10% |
-| MD&A scores dropped (uncited or bad citation) | over 30% of scores (first 100 issuers: about 20%) | over 50% |
+| MD&A scores dropped (uncited or bad citation) | over 30% of scores (first 100 issuers: 17%) | over 50% |
 | Filings with no usable MD&A score | over 25% (first 100: 11.5%) | over 40% |
 | Most common score profile | over 30% of filings | over 60% (the first prompt's failure) |
 | GPU temperature | over 85 C | over 92 C |

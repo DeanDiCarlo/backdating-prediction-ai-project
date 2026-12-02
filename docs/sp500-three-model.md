@@ -158,8 +158,8 @@ for revenue, profitability, liquidity and outlook, read from up to six MD&A para
 
 - Readings: 785 filings per variant from Qwen 2.5 7B on a 3080 Ti, 1,570 in total, none rejected outright. 21 of the
   806 pairs had no passage to show. Evidence: `docs/evidence/sp500-llm2-readings.jsonl`.
-- Dropped parts (masked): 534 individual scores, 457 for having no citation and 77 for citing a passage not shown;
-  19 risk lists with the wrong number of labels. A dropped part is missing, not neutral.
+- Dropped parts (masked): 534 individual scores, 457 for having no citation and 77 for citing a passage not shown.
+  No risk list was dropped; 19 filings had no changed risk passage to label. A dropped part is missing, not neutral.
 - The prompt was revised once after a 38-filing pilot in which 18 answers were rejected
   (`docs/evidence/sp500-llm2-pilot1-readings.jsonl`). The pilot looked at answers only, before any join to returns.
 - Spread (masked): revenue -2/-1/0/+1/+2 = 56/109/71/211/208, profitability 20/178/133/246/74,
