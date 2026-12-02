@@ -269,6 +269,38 @@ Adding the LLM score changes almost none of the holdings, so the two portfolios 
 Limits: one six-year period that was mostly a rising market; stocks without Yahoo prices are missing, which
 flatters every stock portfolio relative to SPY; a stock that stops trading mid-quarter is held at its last price.
 
+## Fundamentals
+
+The proposal's quantitative model used company fundamentals. `python -m finsight.sp500 fundamentals` downloads SEC
+XBRL company facts for all 560 issuer CIKs and builds 12 features from the newest annual report **filed before the
+decision day**: revenue growth, asset growth, change in net income over assets, net margin, operating margin,
+return on assets, liabilities over assets, earnings yield, free-cash-flow yield, book-to-market, sales-to-price and
+the age of the report. Market value is diluted shares times the last close before the decision, with the share
+count restated for later splits (Yahoo closes are in today's share units).
+
+- Coverage: 15,773 of 16,138 stock-quarters have a fiscal year to read; single features are present for 88% to 98%
+  of rows, except operating margin at 71%. A missing value becomes the middle rank plus a flag, as for other features.
+- Same 10,426 test stock-quarters and 24 quarters as A and B. Rank IC gain, mean and 95% interval:
+
+| Comparison | Learner | 3-month | 12-month |
+| --- | --- | --- | --- |
+| Price + fundamentals minus price (A) | logistic | -0.009 (-0.043 to +0.023) | -0.001 (-0.034 to +0.031) |
+| Same, with industry controls | logistic | -0.009 (-0.023 to +0.005) | +0.004 (-0.008 to +0.015) |
+| Same, with industry controls | boosted trees | +0.002 (-0.018 to +0.023) | -0.017 (-0.032 to -0.004) |
+| Filing statistics on top of price + fundamentals + industry | logistic | +0.002 (-0.005 to +0.009) | +0.010 (+0.000 to +0.020) |
+| Filing statistics on top of price + fundamentals + industry | boosted trees | +0.007 (-0.004 to +0.018) | +0.012 (-0.000 to +0.024) |
+
+- Fundamentals did not improve the ranking in this sample, and with boosted trees at 12 months they made it worse.
+- The small 12-month gain from filing word statistics survives the addition of fundamentals with the logistic
+  model (+0.010, better in 18 of 24 quarters), at about two thirds of its size without them (+0.016).
+- A top-fifth portfolio from price + fundamentals returned 18.5% a year (Sharpe 0.76) against 19.2% for price
+  alone and 17.5% for SPY; its quarterly return minus SPY is +0.4 pts (-1.2 to +1.9).
+- Limits: annual figures only, so they are up to 15 months old when used; quarterly reports would be fresher. Tags
+  differ between issuers: revenue takes the largest of five candidate tags, banks and REITs fit the margins poorly,
+  and 57 rows (0.4%) still have an implausible sales-to-price ratio. Share counts below one million are treated as
+  filed in thousands and market value is left missing. Exxon and BlackRock have no facts under their current CIK.
+  No value was checked against a second data provider.
+
 ## Two LLM case studies
 
 Both come from the held-out sample (masked text, logistic, industry controls, 12-month horizon). They were picked
@@ -321,7 +353,9 @@ python -m finsight.sp500 prices        # about 1 minute
 python -m finsight.sp500 filings       # about 35 minutes, 5,747 documents
 python -m finsight.sp500 features
 python -m finsight.sp500 text
+python -m finsight.sp500 fundamentals  # optional; adds results-fund.json to the model stage
 python -m finsight.sp500 model         # outputs/sp500/results.json, scores.csv
+python -m finsight.sp500 portfolio     # outputs/sp500/portfolio*.json
 ```
 
 Model C, on a machine with a GPU and an OpenAI-compatible local server such as Ollama:

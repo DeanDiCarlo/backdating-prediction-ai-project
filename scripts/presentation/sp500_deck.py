@@ -207,14 +207,14 @@ def main():
         paragraph.text, paragraph.font.size, paragraph.space_after = line, Pt(19), Pt(10)
         paragraph.font.color.rgb = RGBColor.from_string(INK)
     page = slide("Results: filing statistics add a little, mostly industry", [
-        f"Same {rows:,} stock-quarters, {quarters} test quarters, logistic model",
         f"Price features alone:||rank IC {ic('3m/logistic/A_quant')} at 3 months; indistinguishable from zero",
         f"Plus filing statistics:||rank IC {ic('3m/logistic/B_quant_text')}, "
         f"better in {results['3m/logistic/B_quant_text_minus_A_quant']['quarters_better']} of {quarters} quarters",
         f"With industry controls:||the gain falls from {gain('3m/logistic/B_quant_text_minus_A_quant'):+.3f} to "
         f"{gain('3m/logistic/B_industry_text_minus_A_industry'):+.3f} at 3 months and from "
         f"{gain('12m/logistic/B_quant_text_minus_A_quant'):+.3f} to {gain('12m/logistic/B_industry_text_minus_A_industry'):+.3f} at 12 months",
-        "Beating SPY:||no top-fifth minus bottom-fifth return spread is distinguishable from zero for any model",
+        "Beating SPY:||top-fifth portfolio 19.2% a year vs SPY 17.5%, but Sharpe 0.77 vs 0.79 and ahead in only 12 of 24 quarters",
+        "Fundamentals:||12 ratios from SEC financials change 12-month rank IC by +0.004 (-0.008 to +0.015)",
         "A miss:||Enphase, 2024Q4. Model B ranked it in the top 2%; it trailed SPY by 85 points",
     ], width=5.6, size=16, notes="1 minute. Blue is A, orange is B. Intervals are a bootstrap over test quarters. The ENPH row is in outputs/sp500/scores.csv.")
     page.shapes.add_picture(str(OUT / "deck-rank-ic.png"), Inches(6.3), Inches(2.0), width=Inches(6.8))
@@ -233,7 +233,7 @@ def main():
         "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models, real filings and 9,660 LLM readings",
         "Answer to the question:||filing text helps ranking a little, mostly as an industry signal; a 7B model's reading adds nothing on top; nothing here beats SPY as a portfolio",
         "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and annual reports that are months old when used",
-        "What we would not claim:||that any of this is a trading strategy",
+        "What we would not claim:||that any of this is a trading strategy; the model's answers have not yet been checked by hand",
         "Next experiment:||a stronger model, fresher filings (10-Q, 8-K), and filings dated after the model's training cutoff",
     ], size=20, notes="1 minute.")
     deck.save(OUT / "finsight-final-presentation.pptx")
