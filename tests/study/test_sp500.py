@@ -204,3 +204,23 @@ def test_review_compares_blind_answers_with_the_model(tmp_path):
     assert found["mda"] == {"answers": 200, "exact_agreement_with_model": 125, "shared_answers": 40, "reviewers_agree": 10,
                             "within_one_point": 75, "opposite_sign": 75, "both_scored": 150}
     assert found["risk"]["exact_agreement_with_model"] == 0 and found["risk"]["reviewers_agree"] == 10
+
+
+def test_fundamentals_use_only_values_filed_before_the_decision():
+    from finsight.sp500 import fundamentals
+
+    def year(end, value, filed):
+        return {"start": f"{int(end[:4]) - 1}-12-31" if end.endswith("12-30") else f"{end[:4]}-01-01", "end": end, "val": value,
+                "filed": filed}
+
+    facts = {"Revenues": [year("2020-12-31", 100, "2021-02-10"), year("2021-12-31", 150, "2022-02-10"),
+                          year("2020-12-31", 90, "2022-02-10"),  # the restated prior year arrives with the next report
+                          {"start": "2021-10-01", "end": "2021-12-31", "val": 40, "filed": "2022-02-10"}],
+             "Assets": [{"end": "2020-12-31", "val": 500, "filed": "2021-02-10"},
+                        {"end": "2021-12-31", "val": 600, "filed": "2022-02-10"}]}
+    early = fundamentals.snapshot(facts, "2022-01-03")
+    assert (early["end"], early["revenue"], early["revenue_prior"], early["assets"]) == ("2020-12-31", 100, None, 500)
+    late = fundamentals.snapshot(facts, "2022-04-01")
+    assert (late["end"], late["revenue"], late["revenue_prior"], late["assets_prior"]) == ("2021-12-31", 150, 90, 500)
+    assert fundamentals.snapshot(facts, "2022-02-10")["end"] == "2020-12-31"  # the filing day itself is too late
+    assert fundamentals.snapshot({}, "2022-04-01") is None

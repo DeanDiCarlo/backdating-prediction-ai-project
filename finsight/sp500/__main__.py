@@ -18,7 +18,7 @@ def fetch(url, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "model", "portfolio", "review-sample", "review-compare",
+    parser.add_argument("stage", choices=["universe", "prices", "filings", "features", "text", "fundamentals", "model", "portfolio", "review-sample", "review-compare",
                                           "llm-packet", "llm-read", "llm-features",
                                           "llm2-packet", "llm2-read", "llm2-features"])
     parser.add_argument("--endpoint", default="http://localhost:11434/v1", help="OpenAI-compatible base URL")
@@ -48,6 +48,8 @@ def main():
     elif args.stage == "model":
         from finsight.sp500 import model
         model.run(OUT / "results.json", OUT / "panel.csv", OUT / "text.csv")
+        if (OUT / "fundamentals.csv").exists():
+            model.run(OUT / "results-fund.json", OUT / "panel.csv", OUT / "text.csv", fundamentals_path=OUT / "fundamentals.csv")
         if (OUT / f"llm-{args.variant}.csv").exists():
             model.run(OUT / f"results-llm-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
                       OUT / f"llm-{args.variant}.csv")
@@ -55,6 +57,12 @@ def main():
             if (OUT / f"{stem}-{args.variant}.csv").exists():
                 model.run(OUT / f"results-{stem}-{args.variant}.json", OUT / "panel.csv", OUT / "text.csv",
                           OUT / f"{stem}-{args.variant}.csv")
+    elif args.stage == "fundamentals":
+        from finsight.sp500 import fundamentals, prices
+        fundamentals.download(RAW, RAW / "universe.json", os.environ["SEC_USER_AGENT"])
+        if not (RAW / "splits.csv").exists():
+            prices.splits(RAW / "splits.csv", RAW / "universe.json")
+        fundamentals.build(OUT / "fundamentals.csv", RAW, OUT / "panel.csv", RAW / "prices.csv", RAW / "splits.csv")
     elif args.stage == "portfolio":
         from finsight.sp500 import portfolio
         rates = RAW / "dtb3.csv"

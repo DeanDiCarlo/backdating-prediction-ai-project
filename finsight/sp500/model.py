@@ -73,7 +73,7 @@ def summarize(table, rng):
             "top_quintile_hit_rate": float(table.hit.mean()), "base_rate": float(table.base.mean())}
 
 
-def run(output, panel_path, text_path, llm_path=None):
+def run(output, panel_path, text_path, llm_path=None, fundamentals_path=None):
     import numpy as np
     import pandas as pd
     from sklearn.metrics import roc_auc_score
@@ -84,6 +84,12 @@ def run(output, panel_path, text_path, llm_path=None):
     panel = panel.merge(text, on=["quarter", "cik"], how="left")
     sets = {"A_quant": QUANT, "B_quant_text": QUANT + TEXT, "A_industry": QUANT, "B_industry_text": QUANT + TEXT}
     baselines = {"B_quant_text": "A_quant", "B_industry_text": "A_industry"}
+    if fundamentals_path:
+        from finsight.sp500.fundamentals import FUND
+        panel = panel.merge(pd.read_csv(fundamentals_path, dtype={"cik": str})[["quarter", "cik", *FUND]], on=["quarter", "cik"], how="left")
+        sets |= {"F_fund": QUANT + FUND, "F_industry_fund": QUANT + FUND, "G_industry_fund_text": QUANT + FUND + TEXT,
+                 "H_industry_fund_only": FUND}
+        baselines |= {"F_fund": "A_quant", "F_industry_fund": "A_industry", "G_industry_fund_text": "F_industry_fund"}
     llm = []
     if llm_path and llm_path.exists():
         readings = pd.read_csv(llm_path, dtype={"cik": str})

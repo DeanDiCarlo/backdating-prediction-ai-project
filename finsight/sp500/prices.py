@@ -38,3 +38,22 @@ def download(path, universe_path, *, batch=40):
                "version": yf.__version__, "universe_sha256": hash_file(universe_path), "coverage": coverage,
                "missing": sorted(t for t, row in coverage.items() if not row["rows"]),
                "retrieved_at": datetime.now(timezone.utc).isoformat()})
+
+
+def splits(path, universe_path, *, batch=40):
+    """Split dates and ratios, needed to restate reported share counts in the share units of the price snapshot."""
+    import pandas as pd
+    import yfinance as yf
+
+    universe = json.loads(universe_path.read_text(encoding="utf-8"))
+    tickers = sorted({row["ticker"] for d in universe["decisions"] for row in d["members"]})
+    rows = []
+    for at in range(0, len(tickers), batch):
+        group = tickers[at:at + batch]
+        raw = yf.download(group, group_by="ticker", start=START, end=END, interval="1d", auto_adjust=False, actions=True,
+                          threads=True, progress=False, repair=False)
+        for ticker in group:
+            if ticker in raw.columns.get_level_values(0):
+                found = raw[ticker]["Stock Splits"]
+                rows += [(ticker, day.strftime("%Y-%m-%d"), ratio) for day, ratio in found[found > 0].items()]
+    pd.DataFrame(rows, columns=["ticker", "date", "ratio"]).to_csv(path, index=False)
