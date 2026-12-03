@@ -1,0 +1,234 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}\usepackage{courier}
+\usepackage{graphicx,booktabs,tabularx,enumitem,titlesec,caption,subcaption,microtype,tikz}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+\setlist{nosep,leftmargin=1.3em}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{8pt}\setlength{\floatsep}{6pt}\setlength{\intextsep}{6pt}
+\newcommand{\ci}[2]{($#1$ to $#2$)}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries FinSight: Do LLM Readings of SEC Filings Improve\\[2pt] Point-in-Time Stock Selection?}\\[6pt]
+{\large Dean DiCarlo and Nicholas Stanis}\\[2pt]
+Final Project Report, December 2026
+\end{center}
+
+\section{Introduction and Problem Definition}
+\textbf{Research question.} Can qualitative information from SEC annual reports improve a point-in-time model's ability to pick S\&P~500 stocks that beat the SPY index fund over the next 3 and 12 months? The qualitative signal is meant to add to a quantitative model, not replace it, and we ask separately whether a large language model (LLM) adds anything beyond simple word counting.
+
+\textbf{Motivation.} Analysts read filings because they describe things that prices and ratios may not yet show. LLMs can now read thousands of filings cheaply, and many ``AI analyst'' demonstrations claim this helps. Most of them are not tested fairly: they use today's index members, let the model see text published after the decision, or rely on a model that already knows how the story ended. Our contribution is a test that removes those advantages, so that a positive or a negative result can be trusted.
+
+\textbf{What we compare.} Three models are scored on identical stock-quarters. Model~A uses eight price features. Model~B adds seven word statistics from the Risk Factors section, with no language model. Model~C adds an LLM's cited reading of the filing to Model~B. A fourth variant adds reported fundamentals to Model~A.
+
+\textbf{Connections to the course.}
+\begin{itemize}
+\item \emph{Prompting:} two prompt designs with schema-constrained JSON output; the first failed in an instructive way and was replaced.
+\item \emph{Retrieval and grounding:} the model sees only selected passages and must cite passage IDs; uncited answers are discarded.
+\item \emph{Evaluation:} walk-forward testing, a cheap non-LLM baseline, a held-out test fixed in advance, a memorisation check (masked against named text), and a blind human review.
+\item \emph{Fine-tuning:} not used. The model is a general-purpose open model run as downloaded.
+\end{itemize}
+
+\textbf{Summary of findings.} Filing word statistics improve the ranking slightly, mostly through industry. The LLM reading adds no measurable gain on top, fundamentals do not help, and no portfolio is distinguishable from SPY.
+
+\section{Dataset}
+All data are public. Table~\ref{tab:data} gives the sizes.
+
+\begin{table}[h]\centering\small
+\caption{Sources and sizes.}\label{tab:data}
+\begin{tabular}{@{}lll@{}}\toprule
+Source & Use & Size\\\midrule
+fja05680/sp500 membership history & Index members at each date & 18,165 constituent-quarters\\
+Yahoo Finance daily adjusted prices & Price features, returns, SPY & 561 issuers\\
+SEC EDGAR 10-K documents & Risk Factors and MD\&A text & 5,747 filings, 5,526 with Risk Factors\\
+SEC XBRL Company Facts & 12 fundamentals & 560 issuers\\
+Loughran--McDonald dictionary & Negative and uncertainty word lists & \\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Structure.} One row is one company on one of 36 quarterly decision dates from 2016Q1 to 2024Q4. After filtering, 15,034 rows are used by every model; the 24 quarters from 2019Q1 to 2024Q4 form the test set (10,426 rows).
+
+\textbf{Preprocessing and filtering.}
+\begin{itemize}
+\item \emph{Membership:} the index list in force strictly before each decision day, not today's members.
+\item \emph{Ticker resolution:} 16,138 of 18,165 constituent-quarters resolve to a current SEC ticker (1,885 unresolved, 142 duplicate share classes); 15,963 have all price features.
+\item \emph{Point-in-time filings:} a filing is usable from the first regular market open after its SEC acceptance time. Each row uses the newest 10-K that was usable at the decision.
+\item \emph{Sections:} Risk Factors (Item~1A) and Management's Discussion and Analysis (MD\&A, Item~7) are extracted by heading rules.
+\item \emph{Labels:} return from the decision-day open to the open 3 or 12 months later, minus SPY over the same window. Labels are never inputs.
+\end{itemize}
+
+\textbf{Ethical considerations.}
+\begin{itemize}
+\item \emph{Survivorship bias:} about 10\% of constituent-quarters (20\% in 2016, 5\% in 2024) belong to companies later acquired or delisted, which have no current ticker or Yahoo history and are excluded. Return levels are therefore optimistic. Comparisons between models use identical rows.
+\item \emph{Licensing:} SEC data are public domain and were downloaded within SEC's fair-access rules. Yahoo prices and the Loughran--McDonald lists are used for non-commercial research.
+\item \emph{Privacy:} no personal data. Filings are corporate disclosures.
+\item \emph{Misuse:} nothing here is investment advice, and we do not claim a tradable strategy.
+\end{itemize}
+
+\section{Methods and System Design}
+\begin{figure}[h]\centering\small
+\begin{tikzpicture}[node distance=5mm,b/.style={draw,rounded corners=2pt,align=center,minimum height=11mm,text width=24mm,fill=blue!6,font=\footnotesize},>=Stealth]
+\node[b](a){Index members\\before the date};
+\node[b,right=of a](p){Prices before the date: 8 features};
+\node[b,right=of p](f){Newest 10-K already public};
+\node[b,right=of f](t){Word statistics (B)\\LLM reading (C)};
+\node[b,right=of t](m){Walk-forward classifier, rank stocks};
+\draw[->](a)--(p);\draw[->](p)--(f);\draw[->](f)--(t);\draw[->](t)--(m);
+\end{tikzpicture}
+\caption{One company-date through the system. Every box uses only information public before the decision-day open.}\label{fig:arch}
+\end{figure}
+
+\subsection{Features}
+\begin{itemize}
+\item \textbf{Model A, price (8):} 1, 3, 6 and 12-month momentum, 12-minus-1-month momentum, 60-session volatility, 60-session median dollar volume, 252-session maximum drawdown.
+\item \textbf{Model B, word statistics (7):} Risk Factors word count, negative-word share, uncertainty-word share, cosine similarity of word counts with the prior year's section, change in length, change in negative share, and filing age. This is plain counting with a published dictionary and is fully reproducible.
+\item \textbf{Model C, LLM reading (9):} described in Section~\ref{sec:llm}.
+\item \textbf{Fundamentals (12):} revenue and asset growth, change in income, net and operating margin, return on assets, leverage, earnings, cash-flow, book and sales relative to market value, and report age, from the newest annual report filed before the decision.
+\item \textbf{Industry control:} two-digit SIC indicators, available as a variant of every model, because risk language differs by industry.
+\end{itemize}
+
+\subsection{LLM reading}\label{sec:llm}
+\textbf{Model and rationale.} Qwen~2.5 7B Instruct, served by Ollama on one laptop RTX~3080~Ti (16~GB). A local open model costs nothing per call, keeps the run reproducible, and makes 9,000 readings feasible. It is not fine-tuned. Settings: temperature 0, fixed seed, 8,192-token context, at most 500 output tokens, JSON constrained to a schema.
+
+\textbf{Passage selection.} The model does not read whole filings. From Risk Factors it sees up to eight paragraphs that are new or rewritten (word-set overlap below 0.5 with every paragraph of the prior year's section). From MD\&A it sees the first six paragraphs that pair a results term (revenue, margin, cash flow) with a change term (increased, declined), each cut to 180 words. Selection is by rule, not by embedding search; the embedding retrieval built for the midterm prototype is not used in this study.
+
+\textbf{Prompt 1.} One verdict per filing on the changed risk passages: worse, same or better, with a 0--3 severity and citations.
+
+\textbf{Prompt 2.} Two tasks, answered as one JSON object:
+\begin{itemize}
+\item label each changed risk passage as an adverse event (already happened), a favorable event, hypothetical or boilerplate;
+\item score revenue, profitability, liquidity and outlook from $-2$ to $+2$ against the prior year, or null, citing the MD\&A passage numbers that support each score.
+\end{itemize}
+This gives nine features: four label counts, four scores and the mean of the valid scores.
+
+\textbf{Guardrails.} A score with no citation, or citing a passage that was not shown, is dropped and stays missing. Each filing is read twice, once as written and once with the company name, ticker and all years masked, to test whether the model relies on memorised history. The model never sees prices or returns.
+
+\subsection{Training and evaluation workflow}
+\begin{itemize}
+\item \textbf{Walk-forward:} for each test quarter, the classifier is fit on every earlier decision whose outcome window had already closed. Features are percentile-ranked within each quarter; a missing value takes the middle rank plus a flag.
+\item \textbf{Learners:} logistic regression ($C=1$) and gradient-boosted trees (depth 3, learning rate 0.05, 200 rounds, minimum leaf 50). Hyperparameters were fixed and not tuned on test years.
+\item \textbf{Metric:} rank IC, the Spearman correlation between a quarter's predicted ranking and its realised excess-return ranking, averaged over 24 test quarters. Zero is guessing. We report the \emph{gain} of one model over another on identical rows, with a 95\% interval from 5,000 bootstrap resamples of the test quarters. An effect is claimed only if the interval excludes zero.
+\item \textbf{Held-out test:} after exploring prompt~2 on 100 companies, we wrote down one test before running it: add only the mean MD\&A score to Model~B, on the 425 companies not yet read, masked text, 12-month horizon, logistic regression.
+\item \textbf{Portfolio:} each quarter buy the top fifth by 3-month score at equal weight, hold to the next quarter, and compare with SPY.
+\item \textbf{Human review:} 25 held-out filings scored blind by one of us, using the same passages and questions as the model.
+\end{itemize}
+
+\textbf{Constraints.} The first 100 companies took about 35 minutes per prompt; the 425 held-out companies took 3~h~43~min per pass (3,279 readings), which is why only one model size was run. Downloading 5,747 filings took about 35 minutes under SEC rate limits. The full pipeline is reproducible from \texttt{python -m finsight.sp500} commands in the repository.
+
+\section{Final Results}
+\subsection{Prices and word statistics}
+\begin{table}[h]\centering\small
+\caption{Rank IC on 10,426 test stock-quarters, logistic regression, mean and 95\% interval.}\label{tab:ab}
+\begin{tabular}{@{}lll@{}}\toprule
+ & 3-month & 12-month\\\midrule
+Model A (prices) & $+0.031$ \ci{-0.012}{+0.076} & $-0.030$ \ci{-0.096}{+0.042}\\
+Model B (prices + word statistics) & $+0.044$ \ci{+0.001}{+0.088} & $+0.028$ \ci{-0.020}{+0.077}\\
+Gain, B over A & $+0.014$ \ci{-0.003}{+0.031} & $+0.058$ \ci{+0.026}{+0.090}\\
+Gain, B over A, both with industry & $+0.000$ \ci{-0.007}{+0.007} & $+0.016$ \ci{+0.003}{+0.028}\\
+Gain, fundamentals over A, with industry & $-0.009$ \ci{-0.023}{+0.005} & $+0.004$ \ci{-0.008}{+0.015}\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item Prices alone barely rank stocks in 2019--2024: both Model~A intervals include zero.
+\item Word statistics raise the rank IC, in 17 and 19 of 24 quarters. Most of the gain is industry: with industry indicators in both models it falls to zero at 3 months and to $+0.016$ at 12 months (Figure~\ref{fig:charts}a).
+\item The gain comes from the level of negative and uncertain language, not from year-over-year change.
+\item Fundamentals did not improve the ranking. Feature coverage was 88--98\% except operating margin (71\%).
+\item Boosted trees give the same qualitative picture, with smaller and less stable gains.
+\end{itemize}
+
+\begin{figure}[h]\centering
+\begin{subfigure}{0.47\textwidth}\includegraphics[width=\linewidth]{deck-gain.png}\caption{Word statistics over prices.}\end{subfigure}\hfill
+\begin{subfigure}{0.47\textwidth}\includegraphics[width=\linewidth]{deck-llm.png}\caption{LLM reading over Model B, 12 months.}\end{subfigure}
+\caption{Rank IC gains with 95\% intervals.}\label{fig:charts}
+\end{figure}
+
+\subsection{The LLM reading}
+\begin{table}[h]\centering\small
+\caption{Rank IC gain from adding the LLM reading to Model B. Logistic regression, masked text, industry controls.}\label{tab:llm}
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}llll@{}}\toprule
+Test & Sample & 3-month & 12-month\\\midrule
+Prompt 1, one verdict & 100 companies & $+0.004$ \ci{-0.005}{+0.012} & $+0.021$ \ci{+0.006}{+0.037}\\
+Prompt 2, nine features & same 100 & $-0.029$ \ci{-0.062}{+0.007} & $-0.022$ \ci{-0.040}{-0.005}\\
+\textbf{Prompt 2, mean MD\&A score (pre-set)} & 425 held-out & $-0.000$ \ci{-0.001}{+0.001} & $\mathbf{+0.002}$ \ci{-0.000}{+0.004}\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Prompt 1 looked like a win and was not one.} 82\% of its answers were identical (``worse, severity 2''), and one answer in 1,526 was ``better''. Changed risk paragraphs almost always describe a new risk, so the prompt measured the genre of the section. Boosted trees did not reproduce the gain.
+\item \textbf{Prompt 2 varied between companies and made the ranking worse.} Nine noisy features on about 900 training rows is the likely cause; we did not test that explanation. Looking afterwards at one feature at a time, only the mean MD\&A score related to later returns.
+\item \textbf{The pre-set held-out test shows no effect.} On 7,735 test stock-quarters the gain is $+0.002$ and its interval includes zero. The score on its own has a 12-month rank IC of $+0.037$ \ci{-0.002}{+0.076}. Boosted trees agree ($+0.001$).
+\item \textbf{Memorisation check.} Named and masked mean scores correlate at 0.91, and the named gain is $+0.003$. Names and years are not producing an effect that masking hides.
+\item \textbf{Output quality.} No reading was rejected outright, but 18\% of individual scores were dropped for a missing or invalid citation, and 7.5\% of filings kept no score.
+\end{itemize}
+
+\subsection{Portfolio backtest}
+\begin{table}[h]\centering\small
+\caption{Top-fifth portfolios, 2019--2024, about 86 holdings, before trading costs.}\label{tab:port}
+\setlength{\tabcolsep}{4.5pt}\begin{tabular}{@{}lrrrrl@{}}\toprule
+Portfolio & Return/yr & Vol. & Sharpe & Drawdown & Quarterly minus SPY\\\midrule
+SPY & 17.5\% & 19.8\% & 0.79 & $-33.7$\% & \\
+All stocks, equal weight & 14.6\% & 21.0\% & 0.64 & $-38.7$\% & $-0.5$ pts \ci{-1.8}{+0.8}\\
+Model A, top fifth & 19.2\% & 23.8\% & 0.76 & $-32.9$\% & $+0.5$ pts \ci{-1.1}{+2.4}\\
+Model B, top fifth & 19.2\% & 23.2\% & 0.77 & $-33.7$\% & $+0.5$ pts \ci{-0.9}{+2.1}\\
+Prices + fundamentals & 18.5\% & 22.7\% & 0.76 & $-32.7$\% & $+0.4$ pts \ci{-1.2}{+1.9}\\\bottomrule
+\end{tabular}
+\end{table}
+
+No portfolio is distinguishable from SPY. Models A and B end with a higher return, more volatility and a slightly lower Sharpe ratio, and lead SPY in exactly 12 of 24 quarters. About 60\% of holdings change each quarter, costing roughly 0.5 points a year at 0.1\% per trade. On the held-out sample, adding the LLM score changes almost none of the holdings (18.5\% a year against 18.9\% without it).
+
+\subsection{Human evaluation}
+One of us (Stanis) scored 25 held-out filings blind: 100 MD\&A answers and 66 risk labels.
+\begin{itemize}
+\item \textbf{MD\&A direction:} of the 71 scores the model gave, the reviewer's direction matched on 50 and was opposite on 2. Profitability matched on 22 of 24, revenue on 15 of 24, outlook on 9 of 18.
+\item \textbf{Risk labels:} exact agreement on 19 of 66. The model labelled 28 passages as events that had already happened; the reviewer agreed on 4 and called 19 hypothetical.
+\end{itemize}
+The model's reading of profitability is mostly right. Its risk labels are not: it reads ``this could happen'' as ``this happened''.
+
+\subsection{Qualitative examples}
+The two LLM cases were chosen after returns were known, from the filings whose rank the score moved most, so they illustrate the mechanism and are not evidence.
+
+\textbf{Reading helped: VF Corp, July 2023.} The model scored profitability $-2$, citing ``Gross margin decreased 200 basis points to 52.5\%'' and ``Earnings per share decreased to \$0.31 \ldots\ from \$3.10''. The stock's rank fell 9 percentile points and it then trailed SPY by 56 points. The passages state results in numbers and the score follows from them.
+
+\textbf{Reading hurt: Hilton, January 2023.} The model scored revenue $-2$, citing a passage saying that declines in consumer demand ``can reduce the amount of management and franchise fee revenues''. No passage shown gave a result for the year. The rank fell 10 points and the stock then beat SPY by 17. The citation passed our check because the passage exists: the check confirms that a passage was shown, not that it supports the score. The filing was also 10 months old.
+
+\textbf{Word-statistics miss: Enphase, October 2024.} Model~B ranked it 17th of 454 for 12 months; it trailed SPY by 85 points. Its Risk Factors were 99.9\% similar to the prior year's, so the text features could not see a change.
+
+\subsection{Interpretation}
+The LLM extracts direction from numeric MD\&A passages reasonably well, but an annual report can be many months old when it is used, so that information is probably already in prices; we did not test this directly. Where the text is not numeric, the model confuses possibility with fact. Cheap word statistics capture most of what the filings add, and most of that is industry membership.
+
+\section{Reflection, Limitations and Future Work}
+\textbf{Changes since the midterm.} At the midterm we had a five-stock momentum pilot and a retrieval pipeline over one NVIDIA 10-K; generation, scoring and the combined comparison were still planned. The final study covers the historical S\&P~500, adds the non-LLM text baseline, industry controls, a held-out test fixed in advance, the masking check, a portfolio backtest, fundamentals and a human review. We replaced the planned Llama model with Qwen~2.5 7B and embedding retrieval with rule-based passage selection.
+
+\textbf{Lessons.}
+\begin{itemize}
+\item A cheap baseline is essential. Without Model~B we would have credited the LLM with what word counting already provides.
+\item Look at the distribution of answers before the metric. Prompt~1's gain came from a near-constant answer.
+\item Fix the test before running it. The exploratory $+0.061$ for the MD\&A score shrank to $+0.037$ on new companies.
+\item Citation checks verify existence, not support.
+\end{itemize}
+
+\textbf{Limitations.}
+\begin{itemize}
+\item Survivorship bias, described in Section~2, flatters every stock portfolio against SPY.
+\item One six-year test period, mostly a rising market. Twelve-month windows overlap, so those intervals are too narrow, and intervals were not corrected for multiple comparisons.
+\item One small model, annual reports only, six short MD\&A passages per filing.
+\item One human reviewer and 25 filings; many answers were given as direction only, and there is no second reviewer to measure agreement.
+\item Fundamentals are annual and were not cross-checked against a second provider; 57 rows (0.4\%) keep an implausible sales-to-price ratio.
+\end{itemize}
+
+\textbf{Future work.}
+\begin{itemize}
+\item A stronger or newer model, tested on filings dated after its training cutoff.
+\item Quarterly reports and 8-Ks, which are fresher than annual reports.
+\item A second pass that checks whether each cited passage supports its score.
+\item Delisted companies from a survivorship-free source such as CRSP, and a second human reviewer.
+\end{itemize}
+\end{document}
