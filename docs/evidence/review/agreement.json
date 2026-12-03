@@ -1,0 +1,19 @@
+{
+  "answers": 166,
+  "mda": {
+    "answers": 100,
+    "exact_agreement_with_model": 39,
+    "shared_answers": 0,
+    "reviewers_agree": 0,
+    "within_one_point": 65,
+    "opposite_sign": 2,
+    "both_scored": 71,
+    "same_direction": 50
+  },
+  "risk": {
+    "answers": 66,
+    "exact_agreement_with_model": 19,
+    "shared_answers": 0,
+    "reviewers_agree": 0
+  }
+}

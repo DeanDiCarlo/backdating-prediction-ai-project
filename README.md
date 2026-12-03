@@ -2,6 +2,10 @@
 
 CSE 434/534 project by Dean DiCarlo and Nicholas Stanis.
 
+## S&P 500 three-model study
+
+The broad experiment (quant vs quant + filing statistics vs quant + LLM readings, 36 quarterly decisions, 561 issuers) is described with its results and limits in [docs/sp500-three-model.md](docs/sp500-three-model.md).
+
 ## Research question
 Does qualitative information extracted from historical SEC filings using GenAI provide measurable incremental value beyond a quantitative financial model when selecting stocks likely to outperform SPY?
 
