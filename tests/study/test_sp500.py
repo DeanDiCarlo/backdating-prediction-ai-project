@@ -202,7 +202,7 @@ def test_review_compares_blind_answers_with_the_model(tmp_path):
             csv.writer(file).writerows(rows)
     found = review.compare(tmp_path / "out")
     assert found["mda"] == {"answers": 200, "exact_agreement_with_model": 125, "shared_answers": 40, "reviewers_agree": 10,
-                            "within_one_point": 75, "opposite_sign": 75, "both_scored": 150}
+                            "within_one_point": 75, "opposite_sign": 75, "both_scored": 150, "same_direction": 75}
     assert found["risk"]["exact_agreement_with_model"] == 0 and found["risk"]["reviewers_agree"] == 10
 
 

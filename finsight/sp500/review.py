@@ -1,5 +1,6 @@
 """A blind human review sample of the held-out LLM readings, and its comparison with the model's answers."""
 import csv
+import difflib
 import json
 import random
 
@@ -44,11 +45,21 @@ def sample(folder, packet_path, readings_path):
         csv.writer(file).writerows([["reviewer", "item", "accession", "field", "model_answer", "model_cites"], *key])
 
 
+WORDS = {"better": "1", "worse": "-1", "same": "0", "+1": "1", "+2": "2"}
+LABELS = ("adverse_event", "favorable_event", "hypothetical", "boilerplate")
+
+
+def clean(answer):
+    """A reviewer's answer as typed, with words mapped to scores and a misspelled risk label matched to the nearest one."""
+    answer = answer.strip().lower()
+    return WORDS.get(answer) or next(iter(difflib.get_close_matches(answer, LABELS, 1, 0.8)), answer)
+
+
 def compare(folder):
     """Agreement between each reviewer and the model, and between the reviewers on the shared filings."""
     model = {(row["reviewer"], row["accession"], row["field"]): row["model_answer"] or "none"
              for row in csv.DictReader((folder / "key.csv").open(encoding="utf-8"))}
-    human = {(reviewer, row["accession"], row["field"]): row["your_answer"].strip().lower()
+    human = {(reviewer, row["accession"], row["field"]): clean(row["your_answer"])
              for reviewer in REVIEWERS for row in csv.DictReader((folder / f"sheet-{reviewer}.csv").open(encoding="utf-8"))
              if row["your_answer"].strip()}
     report = {"answers": len(human)}
@@ -61,7 +72,8 @@ def compare(folder):
         if group == "mda":
             scored = [(int(mine), int(theirs)) for mine, theirs in rows if "none" not in (mine, theirs)]
             report[group] |= {"within_one_point": sum(abs(a - b) <= 1 for a, b in scored),
-                              "opposite_sign": sum(a * b < 0 for a, b in scored), "both_scored": len(scored)}
+                              "opposite_sign": sum(a * b < 0 for a, b in scored), "both_scored": len(scored),
+                              "same_direction": sum((a > 0) - (a < 0) == (b > 0) - (b < 0) for a, b in scored)}
     (folder / "agreement.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 

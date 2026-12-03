@@ -233,7 +233,8 @@ def main():
         "Changed since midterm:||from 5 stocks, 1 date and a mock scorer to 561 issuers, 36 dates, fitted models, real filings and 9,660 LLM readings",
         "Answer to the question:||filing text helps ranking a little, mostly as an industry signal; a 7B model's reading adds nothing on top; nothing here beats SPY as a portfolio",
         "Limitation:||survivorship bias, overlapping 12-month windows, one market regime, and annual reports that are months old when used",
-        "What we would not claim:||that any of this is a trading strategy; the model's answers have not yet been checked by hand",
+        "Human check (Nick, 25 filings, blind):||agreed with the model's direction on 50 of 71 scores, but on only 19 of 66 risk labels; the model said 'already happened' 28 times and he agreed on 4",
+        "What we would not claim:||that any of this is a trading strategy",
         "Next experiment:||a stronger model, fresher filings (10-Q, 8-K), and filings dated after the model's training cutoff",
     ], size=20, notes="1 minute.")
     deck.save(OUT / "finsight-final-presentation.pptx")

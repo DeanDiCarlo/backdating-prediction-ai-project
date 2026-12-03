@@ -301,6 +301,24 @@ count restated for later splits (Yahoo closes are in today's share units).
   filed in thousands and market value is left missing. Exxon and BlackRock have no facts under their current CIK.
   No value was checked against a second data provider.
 
+## Human review of the readings (first reviewer)
+
+Nick reviewed his 25 held-out filings blind, following `docs/reading-review-plan.md`; Dean's sheet is not filled in
+yet, so there is no agreement between reviewers to report. `python -m finsight.sp500 review-compare` writes
+`docs/evidence/review/agreement.json`.
+
+- MD&A scores (100 answers): the model gave a score on 71. Nick's direction (better, same, worse) matched the
+  model's on 50 of those 71 and was opposite on 2; in 17 the model saw a change where he saw none. On the 29 where
+  the model's score had been dropped for lack of a citation, he answered "same" 27 times.
+- By dimension, same direction: profitability 22 of 24, revenue 15 of 24, outlook 9 of 18, liquidity 4 of 5.
+- Risk labels (66 passages): exact agreement on 19. Nick called 55 of 66 hypothetical. The model called 28
+  "adverse_event" (already happened); he agreed on 4 of them, and called 19 hypothetical.
+- Limits: one reviewer and 25 filings. He answered many scores in words (better, same, worse), which are read as
+  +1, 0 and -1, so size cannot be compared, only direction. He never answered "none", so his "same" may cover both
+  "unchanged" and "not supported". Three misspelled labels were matched to the nearest valid label.
+- Reading: this supports the earlier doubt that 45% of changed risk passages describe events that already
+  happened, and it fits the Hilton case. The profitability score looks the most trustworthy part of the reading.
+
 ## Two LLM case studies
 
 Both come from the held-out sample (masked text, logistic, industry controls, 12-month horizon). They were picked
