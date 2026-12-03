@@ -100,8 +100,10 @@ def main():
         page.notes_slide.notes_text_frame.text = notes
         return page
 
-    def table(page, rows, left, top, width, height, size=15):
+    def table(page, rows, left, top, width, height, size=15, widths=None):
         shape = page.shapes.add_table(len(rows), len(rows[0]), Inches(left), Inches(top), Inches(width), Inches(height))
+        for column, inches in zip(shape.table.columns, widths or ()):
+            column.width = Inches(inches)
         for r, row in enumerate(rows):
             for c, value in enumerate(row):
                 cell = shape.table.cell(r, c)
@@ -237,6 +239,23 @@ def main():
         "What we would not claim:||that any of this is a trading strategy",
         "Next experiment:||a stronger model, fresher filings (10-Q, 8-K), and filings dated after the model's training cutoff",
     ], size=20, notes="1 minute.")
+    page = slide("Appendix: the nine LLM features", notes="Backup slide for questions; not part of the 8 minutes.")
+    table(page, [["#", "Feature", "What it is", "From"],
+                 ["1", "Adverse events", "Number of changed risk passages labelled as a bad event that already happened", "Risk Factors"],
+                 ["2", "Favorable events", "Number labelled as a good event that already happened", "Risk Factors"],
+                 ["3", "Hypothetical", "Number labelled as a company-specific risk that could happen", "Risk Factors"],
+                 ["4", "Boilerplate", "Number labelled as generic language any company could file", "Risk Factors"],
+                 ["5", "Revenue", "Score from -2 (much worse) to +2 (much better), with a cited passage", "MD&A"],
+                 ["6", "Profitability", "Same scale, with a cited passage", "MD&A"],
+                 ["7", "Liquidity", "Same scale, with a cited passage", "MD&A"],
+                 ["8", "Outlook", "Same scale, with a cited passage", "MD&A"],
+                 ["9", "Mean MD&A score", "Average of the scores 5 to 8 that survived the citation check", "MD&A"]],
+          0.6, 1.4, 12.1, 4.4, 15, widths=(0.5, 2.3, 7.6, 1.7))
+    frame = page.shapes.add_textbox(Inches(0.6), Inches(6.3), Inches(12.1), Inches(0.9)).text_frame
+    frame.word_wrap = True
+    frame.paragraphs[0].text = ("Prompt 2 used all nine on the first 100 companies. The held-out test, fixed in advance, used only "
+                                "number 9. A score with no valid citation is left missing, not set to zero.")
+    frame.paragraphs[0].font.size, frame.paragraphs[0].font.color.rgb = Pt(17), RGBColor.from_string(MUTED)
     deck.save(OUT / "finsight-final-presentation.pptx")
 
 
