@@ -215,7 +215,7 @@ def main():
         f"{gain('12m/logistic/B_quant_text_minus_A_quant'):+.3f} to {gain('12m/logistic/B_industry_text_minus_A_industry'):+.3f} at 12 months",
         "Beating SPY:||top-fifth portfolio 19.2% a year vs SPY 17.5%, but Sharpe 0.77 vs 0.79 and ahead in only 12 of 24 quarters",
         "Fundamentals:||12 ratios from SEC financials change 12-month rank IC by +0.004 (-0.008 to +0.015)",
-        "A miss:||Enphase, 2024Q4. Model B ranked it in the top 2%; it trailed SPY by 85 points",
+        "A miss:||Enphase, 2024Q4. Model B ranked it 17th of 454 for 12 months; it trailed SPY by 85 points",
     ], width=5.6, size=16, notes="1 minute. Blue is A, orange is B. Intervals are a bootstrap over test quarters. The ENPH row is in outputs/sp500/scores.csv.")
     page.shapes.add_picture(str(OUT / "deck-rank-ic.png"), Inches(6.3), Inches(2.0), width=Inches(6.8))
     held = tests["llm2-rest-masked"]["12m/logistic/D_industry_text_llm"]
