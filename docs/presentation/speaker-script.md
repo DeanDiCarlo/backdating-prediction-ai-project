@@ -1,7 +1,7 @@
 # FinSight final presentation: speaking script
 
 Eight minutes, nine slides. Each slide has the points to touch on and a script to say close to word for word. The
-script is about 1,050 words, which is eight minutes at a normal speaking pace. The speaker split is a suggestion
+script is about 1,080 words, which is eight minutes at about 135 words a minute. The speaker split is a suggestion
 that follows your roles (Dean: filings and the LLM; Nick: prices, models and evaluation).
 
 | Slide | Speaker | Time | Running total |
