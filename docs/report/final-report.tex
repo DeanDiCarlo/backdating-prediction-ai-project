@@ -30,7 +30,7 @@ Final Project Report, December 2026
 
 \textbf{Connections to the course.}
 \begin{itemize}
-\item \emph{Prompting:} two prompt designs with schema-constrained JSON output; the first failed in an instructive way and was replaced.
+\item \emph{Prompting:} zero-shot, role-based prompting with rubric definitions, strict JSON-schema structured outputs, and iterative task decomposition; Prompt~1 collapsed to a near-constant verdict and was replaced by Prompt~2 (no few-shot examples or chain-of-thought, to keep 9,000 local runs within token and runtime budgets).
 \item \emph{Retrieval and grounding:} the model sees only selected passages and must cite passage IDs; uncited answers are discarded.
 \item \emph{Evaluation:} walk-forward testing, a cheap non-LLM baseline, a held-out test fixed in advance, a memorisation check (masked against named text), and a blind human review.
 \end{itemize}
@@ -98,9 +98,9 @@ Loughran--McDonald dictionary & Negative and uncertainty word lists & \\\bottomr
 
 \textbf{Passage selection.} The model does not read whole filings. From Risk Factors it sees up to eight paragraphs that are new or rewritten (word-set overlap below 0.5 with every paragraph of the prior year's section). From MD\&A it sees the first six paragraphs that pair a results term (revenue, margin, cash flow) with a change term (increased, declined), each cut to 180 words. Selection is by rule, not by embedding search; the embedding retrieval built for the midterm prototype is not used in this study.
 
-\textbf{Prompt 1.} One verdict per filing on the changed risk passages: worse, same or better, with a 0--3 severity and citations.
+\textbf{Prompt 1.} Zero-shot, role-based (``equity analyst'') prompt with grounding instructions and JSON-object mode: one holistic verdict per filing on the changed risk passages (worse, same or better), with a 0--3 severity, citations, and a one-sentence reason (no chain-of-thought).
 
-\textbf{Prompt 2.} Two tasks, answered as one JSON object:
+\textbf{Prompt 2.} Zero-shot task decomposition with the same analyst role and grounding rules, upgraded to a strict JSON Schema (fixed enums, exact risk-entry count, and \texttt{null} abstention) and anchored rubrics, answered as one JSON object without chain-of-thought:
 \begin{itemize}
 \item label each changed risk passage as an adverse event (already happened), a favorable event, hypothetical or boilerplate;
 \item score revenue, profitability, liquidity and outlook from $-2$ to $+2$ against the prior year, or null, citing the MD\&A passage numbers that support each score.
@@ -227,7 +227,7 @@ The LLM extracts direction from numeric MD\&A passages reasonably well, but an a
 \begin{itemize}
 \item A stronger or newer model, tested on filings dated after its training cutoff.
 \item Quarterly reports and 8-Ks, which are fresher than annual reports.
-\item A second pass that checks whether each cited passage supports its score.
+\item Few-shot examples or chain-of-thought verification on risk labels (where the model confused hypotheticals with actual events), plus a second pass checking whether each cited passage supports its score.
 \item Delisted companies from a survivorship-free source such as CRSP, along with further financial analytical perspectives to evaluate the outputs.
 \end{itemize}
 \end{document}
