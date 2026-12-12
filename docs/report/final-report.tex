@@ -33,7 +33,6 @@ Final Project Report, December 2026
 \item \emph{Prompting:} two prompt designs with schema-constrained JSON output; the first failed in an instructive way and was replaced.
 \item \emph{Retrieval and grounding:} the model sees only selected passages and must cite passage IDs; uncited answers are discarded.
 \item \emph{Evaluation:} walk-forward testing, a cheap non-LLM baseline, a held-out test fixed in advance, a memorisation check (masked against named text), and a blind human review.
-\item \emph{Fine-tuning:} not used. The model is a general-purpose open model run as downloaded.
 \end{itemize}
 
 \textbf{Summary of findings.} Filing word statistics improve the ranking slightly, mostly through industry. The LLM reading adds no measurable gain on top, fundamentals do not help, and no portfolio is distinguishable from SPY.
@@ -45,7 +44,7 @@ All data are public. Table~\ref{tab:data} gives the sizes.
 \caption{Sources and sizes.}\label{tab:data}
 \begin{tabular}{@{}lll@{}}\toprule
 Source & Use & Size\\\midrule
-fja05680/sp500 membership history & Index members at each date & 18,165 constituent-quarters\\
+Historical S\&P~500 constituents & Index members at each date & 18,165 constituent-quarters\\
 Yahoo Finance daily adjusted prices & Price features, returns, SPY & 561 issuers\\
 SEC EDGAR 10-K documents & Risk Factors and MD\&A text & 5,747 filings, 5,526 with Risk Factors\\
 SEC XBRL Company Facts & 12 fundamentals & 560 issuers\\
@@ -56,7 +55,7 @@ Loughran--McDonald dictionary & Negative and uncertainty word lists & \\\bottomr
 \textbf{Structure.} One row is one company on one of 36 quarterly decision dates from 2016Q1 to 2024Q4. After filtering, 15,034 rows are used by every model; the 24 quarters from 2019Q1 to 2024Q4 form the test set (10,426 rows).
 
 \textbf{Preprocessing and filtering.}
-\begin{itemize}
+\begin{itemize}[beginpenalty=10000]
 \item \emph{Membership:} the index list in force strictly before each decision day, not today's members.
 \item \emph{Ticker resolution:} 16,138 of 18,165 constituent-quarters resolve to a current SEC ticker (1,885 unresolved, 142 duplicate share classes); 15,963 have all price features.
 \item \emph{Point-in-time filings:} a filing is usable from the first regular market open after its SEC acceptance time. Each row uses the newest 10-K that was usable at the decision.
@@ -95,7 +94,7 @@ Loughran--McDonald dictionary & Negative and uncertainty word lists & \\\bottomr
 \end{itemize}
 
 \subsection{LLM reading}\label{sec:llm}
-\textbf{Model and rationale.} Qwen~2.5 7B Instruct, served by Ollama on one laptop RTX~3080~Ti (16~GB). A local open model costs nothing per call, keeps the run reproducible, and makes 9,000 readings feasible. It is not fine-tuned. Settings: temperature 0, fixed seed, 8,192-token context, at most 500 output tokens, JSON constrained to a schema.
+\textbf{Model and rationale.} Qwen~2.5 7B Instruct, served by Ollama on one laptop RTX~3080~Ti (16~GB). A local open model costs nothing per call, keeps the run reproducible, and makes 9,000 readings feasible. Settings: temperature 0, fixed seed, 8,192-token context, at most 500 output tokens, JSON constrained to a schema.
 
 \textbf{Passage selection.} The model does not read whole filings. From Risk Factors it sees up to eight paragraphs that are new or rewritten (word-set overlap below 0.5 with every paragraph of the prior year's section). From MD\&A it sees the first six paragraphs that pair a results term (revenue, margin, cash flow) with a change term (increased, declined), each cut to 180 words. Selection is by rule, not by embedding search; the embedding retrieval built for the midterm prototype is not used in this study.
 
@@ -229,6 +228,6 @@ The LLM extracts direction from numeric MD\&A passages reasonably well, but an a
 \item A stronger or newer model, tested on filings dated after its training cutoff.
 \item Quarterly reports and 8-Ks, which are fresher than annual reports.
 \item A second pass that checks whether each cited passage supports its score.
-\item Delisted companies from a survivorship-free source such as CRSP, and a second human reviewer.
+\item Delisted companies from a survivorship-free source such as CRSP, along with further financial analytical perspectives to evaluate the outputs.
 \end{itemize}
 \end{document}
